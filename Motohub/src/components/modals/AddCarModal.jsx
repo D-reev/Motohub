@@ -330,9 +330,8 @@ export default function AddCarModal({ onSubmit, onClose, userId }) {
           rules={[{ required: true, message: 'Please select transmission' }]}
         >
           <Select placeholder="Select Transmission">
-            <Select.Option value="Manual">Manual</Select.Option>
             <Select.Option value="Automatic">Automatic</Select.Option>
-            <Select.Option value="CVT">CVT</Select.Option>
+            <Select.Option value="Manual">Manual</Select.Option>
           </Select>
         </Form.Item>
 

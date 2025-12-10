@@ -307,7 +307,12 @@ function InventoryPage() {
   };
 
   // Get unique categories for filter
-  const categories = ['all', ...new Set(parts.map(part => part.category).filter(Boolean))];
+  const allCategories = [...new Set(parts.map(part => part.category).filter(Boolean))];
+  const sortedCategories = allCategories
+    .filter(cat => cat.toLowerCase() !== 'other' && cat.toLowerCase() !== 'others')
+    .sort((a, b) => a.localeCompare(b));
+  const otherCategory = allCategories.find(cat => cat.toLowerCase() === 'other' || cat.toLowerCase() === 'others');
+  const categories = ['all', ...sortedCategories, ...(otherCategory ? [otherCategory] : [])];
 
   // Expanded row render
   const expandedRowRender = (record) => {
@@ -572,6 +577,58 @@ function InventoryPage() {
                     Add Part
                   </Button>
                 </div>
+              </div>
+
+              {/* Category Text Module Display */}
+              <div style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '8px',
+                padding: '16px',
+                background: 'linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%)',
+                borderRadius: '8px',
+                border: '1px solid #FCD34D',
+                margin: '0 16px 16px 16px'
+              }}>
+                <div style={{ width: '100%', marginBottom: '8px' }}>
+                  <span style={{ fontWeight: 600, color: '#92400E', fontSize: '14px' }}>
+                    📦 Categories:
+                  </span>
+                </div>
+                {categories.map((cat, idx) => (
+                  <span
+                    key={idx}
+                    onClick={() => setCategoryFilter(cat)}
+                    style={{
+                      padding: '6px 14px',
+                      background: categoryFilter === cat ? '#FBBF24' : '#FFF',
+                      color: categoryFilter === cat ? '#FFF' : '#78350F',
+                      borderRadius: '6px',
+                      fontSize: '13px',
+                      fontWeight: categoryFilter === cat ? 600 : 500,
+                      cursor: 'pointer',
+                      border: categoryFilter === cat ? '2px solid #D97706' : '1px solid #FDE68A',
+                      transition: 'all 0.2s',
+                      display: 'inline-block',
+                      textTransform: 'capitalize',
+                      boxShadow: categoryFilter === cat ? '0 2px 4px rgba(0,0,0,0.1)' : 'none'
+                    }}
+                    onMouseEnter={(e) => {
+                      if (categoryFilter !== cat) {
+                        e.target.style.background = '#FEF3C7';
+                        e.target.style.borderColor = '#FBBF24';
+                      }
+                    }}
+                    onMouseLeave={(e) => {
+                      if (categoryFilter !== cat) {
+                        e.target.style.background = '#FFF';
+                        e.target.style.borderColor = '#FDE68A';
+                      }
+                    }}
+                  >
+                    {cat === 'all' ? '🏷️ All' : cat}
+                  </span>
+                ))}
               </div>
 
               <div className="inventory-table-container">

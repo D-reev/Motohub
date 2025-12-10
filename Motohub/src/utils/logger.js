@@ -315,6 +315,20 @@ export const logHelpers = {
       metadata: { rejectionReason: reason }
     }),
 
+  refundPartsRequest: (adminId, adminName, adminRole, requestId, requestData, reason) => 
+    createLog({
+      type: LOG_TYPES.UPDATE,
+      userId: adminId,
+      userName: adminName,
+      userRole: adminRole,
+      action: `Refunded parts request for ${requestData.mechanicName}`,
+      resource: RESOURCES.PARTS_REQUEST,
+      resourceId: requestId,
+      oldData: { status: 'approved' },
+      newData: { status: 'refunded', reason },
+      metadata: { refundReason: reason, partsRestored: requestData.parts }
+    }),
+
   // Service Report Management
   createServiceReport: (mechanicId, mechanicName, reportData) => 
     createLog({

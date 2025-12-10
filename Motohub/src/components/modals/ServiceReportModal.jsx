@@ -4,6 +4,7 @@ import { PlusOutlined, MinusCircleOutlined, ShoppingCartOutlined } from '@ant-de
 import { getFirestore, collection, addDoc, getDocs } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
 import { logHelpers } from '../../utils/logger';
+import { createPartsRequest } from '../../utils/auth';
 import PartsRequestModal from './PartsRequestModal';
 import dayjs from 'dayjs';
 
@@ -261,46 +262,30 @@ export default function ServiceReportModal({ car, customer, onSubmit, onClose, o
         }
       });
 
-      const requestPayload = {
-        mechanicId: user?.uid,
-        mechanicName: user?.displayName || 'Unknown',
+      // Use centralized createPartsRequest function
+      const partsRequestData = {
+        car: car,
+        customer: customer,
         customerId: customer?.id,
-        customerName: customer?.displayName || 'Unknown',
-        carDetails: {
-          make: car?.make,
-          model: car?.model,
-          year: car?.year,
-          plateNumber: car?.plateNumber
-        },
+        customerName: customer?.displayName || customer?.name || customer?.email,
         parts: requestedPartsData,
         workDetails: inventoryWorkParts,
-        status: 'pending',
-        createdAt: new Date().toISOString(),
+        urgent: false,
         notes: `Service report parts request for ${car?.year} ${car?.make} ${car?.model} (${car?.plateNumber})`
       };
 
-      const requestsRef = collection(db, 'partRequests');
-      const docRef = await addDoc(requestsRef, requestPayload);
+      const createdRequest = await createPartsRequest(partsRequestData, user.uid);
       
       // Log the parts request creation
       try {
-        console.log('Attempting to log parts request creation:', {
-          userId: user.uid,
-          userName: user.displayName || user.email,
-          requestId: docRef.id,
-          partsCount: requestedPartsData.length
-        });
-        
         await logHelpers.createPartsRequest(
           user.uid,
-          user.displayName || user.email,
+          createdRequest.mechanicName || user.displayName || user.email,
           {
-            id: docRef.id,
-            ...requestPayload,
-            parts: requestedPartsData
+            id: createdRequest.id,
+            ...createdRequest
           }
         );
-        
         console.log('Parts request logged successfully');
       } catch (logError) {
         console.error('Error logging parts request:', logError);
@@ -356,7 +341,8 @@ export default function ServiceReportModal({ car, customer, onSubmit, onClose, o
       const allWorkParts = workPartsFields
         .map(index => ({
           partsUsed: values[`partsUsed_${index}`] || '',
-          workPerformed: values[`workPerformed_${index}`] || ''
+          workPerformed: values[`workPerformed_${index}`] || '',
+          isFromInventory: lockedPartsFields[index] || false
         }))
         .filter(pair => pair.partsUsed.trim() || pair.workPerformed.trim());
 
@@ -389,7 +375,9 @@ export default function ServiceReportModal({ car, customer, onSubmit, onClose, o
         mechanicNames: allMechanicNames,
         vehicle: `${car.year} ${car.make} ${car.model}`,
         plateNumber: car.plateNumber,
-        timestamp: new Date().toISOString()
+        timestamp: new Date().toISOString(),
+        dateReceived: values.dateReceived ? values.dateReceived.toISOString() : null,
+        dateReleased: values.dateReleased ? values.dateReleased.toISOString() : null
       };
 
       // Save to top-level serviceReports collection for efficient querying
@@ -403,6 +391,70 @@ export default function ServiceReportModal({ car, customer, onSubmit, onClose, o
       );
 
       await addDoc(serviceHistoryRef, reportPayload);
+
+      // Submit parts request if there are inventory parts
+      const inventoryWorkParts = allWorkParts.filter(pair => pair.isFromInventory);
+      
+      if (inventoryWorkParts.length > 0) {
+        try {
+          // Parse parts from the text and match with inventory
+          const requestedPartsData = [];
+          inventoryWorkParts.forEach(pair => {
+            if (pair.partsUsed.trim()) {
+              const partEntries = pair.partsUsed.split(',').map(p => p.trim());
+              partEntries.forEach(entry => {
+                const qtyMatch = entry.match(/\(Qty:\s*(\d+)\)/);
+                const partName = entry.replace(/\(Qty:\s*\d+\)/, '').trim();
+                const quantity = qtyMatch ? parseInt(qtyMatch[1]) : 1;
+
+                const matchedPart = inventoryParts.find(p => 
+                  p.name.toLowerCase() === partName.toLowerCase()
+                );
+
+                requestedPartsData.push({
+                  partId: matchedPart?.id || null,
+                  name: partName,
+                  quantity: quantity,
+                  price: matchedPart?.unitPrice || 0,
+                  workPerformed: pair.workPerformed
+                });
+              });
+            }
+          });
+
+          const partsRequestData = {
+            car: car,
+            customer: customer,
+            customerId: customer?.id,
+            customerName: customer?.displayName || customer?.name || customer?.email,
+            parts: requestedPartsData,
+            workDetails: inventoryWorkParts,
+            mechanicNames: allMechanicNames,
+            urgent: false,
+            notes: `Service report parts request for ${car?.year} ${car?.make} ${car?.model} (${car?.plateNumber})`
+          };
+
+          const createdRequest = await createPartsRequest(partsRequestData, user.uid);
+          
+          // Log the parts request creation
+          await logHelpers.createPartsRequest(
+            user.uid,
+            createdRequest.mechanicName || user.displayName || user.email,
+            {
+              id: createdRequest.id,
+              ...createdRequest
+            }
+          );
+
+          message.success({
+            content: `Parts request submitted! ${requestedPartsData.length} part(s) requested from inventory.`,
+            duration: 3,
+          });
+        } catch (partsError) {
+          console.error('Error submitting parts request:', partsError);
+          message.warning('Service report saved, but parts request failed');
+        }
+      }
       
       modal.success({
         title: 'Service Report Submitted',
@@ -416,6 +468,8 @@ export default function ServiceReportModal({ car, customer, onSubmit, onClose, o
       }
       
       form.resetFields();
+      setLockedPartsFields({});
+      setIsRequestSent(false);
       onClose();
     } catch (err) {
       message.error(err.message || 'Failed to submit service report');
@@ -429,6 +483,8 @@ export default function ServiceReportModal({ car, customer, onSubmit, onClose, o
     setMechanicFields([0]);
     setDiagnosisFields([0]);
     setWorkPartsFields([0]);
+    setLockedPartsFields({});
+    setIsRequestSent(false);
     onClose();
   };
 
@@ -786,45 +842,6 @@ export default function ServiceReportModal({ car, customer, onSubmit, onClose, o
               </div>
             </div>
           ))}
-          <Button
-            type="primary"
-            icon={<ShoppingCartOutlined />}
-            onClick={handleSubmitPartsRequest}
-            loading={isSubmittingRequest}
-            disabled={isRequestSent || !Object.keys(lockedPartsFields).some(key => lockedPartsFields[key])}
-            style={{ 
-              marginTop: '12px',
-              background: isRequestSent 
-                ? '#10B981' 
-                : Object.keys(lockedPartsFields).some(key => lockedPartsFields[key]) 
-                  ? 'linear-gradient(135deg, #FFC300 0%, #FFD54F 100%)' 
-                  : '#D1D5DB',
-              borderColor: isRequestSent 
-                ? '#10B981' 
-                : Object.keys(lockedPartsFields).some(key => lockedPartsFields[key]) 
-                  ? '#FFC300' 
-                  : '#D1D5DB',
-              color: '#000',
-              height: '40px',
-              borderRadius: '8px',
-              fontWeight: 600,
-              boxShadow: isRequestSent 
-                ? '0 2px 4px rgba(16, 185, 129, 0.2)' 
-                : Object.keys(lockedPartsFields).some(key => lockedPartsFields[key]) 
-                  ? '0 2px 4px rgba(255, 195, 0, 0.2)' 
-                  : 'none',
-              width: '100%',
-              cursor: (isRequestSent || !Object.keys(lockedPartsFields).some(key => lockedPartsFields[key])) 
-                ? 'not-allowed' 
-                : 'pointer'
-            }}
-          >
-            {isRequestSent 
-              ? 'Request Sent ✓' 
-              : Object.keys(lockedPartsFields).filter(key => lockedPartsFields[key]).length > 0 
-                ? `Submit Request (${Object.keys(lockedPartsFields).filter(key => lockedPartsFields[key]).length})`
-                : 'Submit Request'}
-          </Button>
         </div>
 
         <Form.Item
@@ -836,6 +853,31 @@ export default function ServiceReportModal({ car, customer, onSubmit, onClose, o
             placeholder="Any recommendations for future maintenance..."
           />
         </Form.Item>
+
+        {/* Date Received and Date Released */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+          <Form.Item
+            label="Date Received"
+            name="dateReceived"
+            rules={[{ required: true, message: 'Please select date received' }]}
+          >
+            <DatePicker
+              style={{ width: '100%' }}
+              format="YYYY-MM-DD"
+              placeholder="Select date received"
+            />
+          </Form.Item>
+          <Form.Item
+            label="Date Released"
+            name="dateReleased"
+          >
+            <DatePicker
+              style={{ width: '100%' }}
+              format="YYYY-MM-DD"
+              placeholder="Select date released"
+            />
+          </Form.Item>
+        </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '24px' }}>
           <Button 

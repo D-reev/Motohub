@@ -42,7 +42,8 @@ function MotohubCustomerDashboardContent() {
   const [stats, setStats] = useState({
     totalVehicles: 0,
     pendingServices: 0,
-    completedServices: 0
+    completedServices: 0,
+    totalServices: 0
   });
   const [showVehicleSelectionModal, setShowVehicleSelectionModal] = useState(false);
   const { user } = useAuth();
@@ -70,6 +71,7 @@ function MotohubCustomerDashboardContent() {
       // Calculate stats
       let pendingServices = 0;
       let completedServices = 0;
+      let totalServices = 0;
       
       for (const car of list) {
         const historyRef = collection(db, `users/${user.uid}/cars/${car.id}/serviceHistory`);
@@ -77,6 +79,7 @@ function MotohubCustomerDashboardContent() {
         
         historySnap.docs.forEach(doc => {
           const data = doc.data();
+          totalServices++; // Count all services
           if (data.status === 'completed') {
             completedServices++;
           } else if (data.status === 'pending' || data.status === 'in-progress') {
@@ -88,7 +91,8 @@ function MotohubCustomerDashboardContent() {
       setStats({
         totalVehicles: list.length,
         pendingServices,
-        completedServices
+        completedServices,
+        totalServices
       });
     } catch (error) {
       console.error('Error loading user data:', error);
@@ -777,6 +781,12 @@ function MotohubCustomerDashboardContent() {
               title="Total Vehicles"
               value={stats.totalVehicles}
               color="linear-gradient(135deg, #FFC300 0%, #FFD54F 100%)"
+            />
+            <StatCard
+              icon={History}
+              title="Total Services Availed"
+              value={stats.totalServices}
+              color="linear-gradient(135deg, #3B82F6 0%, #60A5FA 100%)"
             />
             <StatCard
               icon={Wrench}

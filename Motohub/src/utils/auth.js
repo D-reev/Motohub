@@ -17,7 +17,7 @@ import { getAuth, createUserWithEmailAndPassword, updateProfile,
 } from 'firebase/auth';
 import { app } from '../config/firebase';
 
-// Initialize Firestore
+// Initialize Firestore and Auth
 const db = getFirestore(app);
 const auth = getAuth(app);
 
@@ -142,6 +142,24 @@ export const getUserRole = async (uid) => {
   }
 };
 
+// Get user data including status
+export const getUserData = async (uid) => {
+  if (!uid) return null;
+  
+  const userRef = doc(db, 'users', uid);
+  
+  try {
+    const docSnap = await getDoc(userRef);
+    if (docSnap.exists()) {
+      return docSnap.data();
+    }
+    return null;
+  } catch (error) {
+    console.error("Error fetching user data:", error);
+    return null;
+  }
+};
+
 // Add this new function to check if user exists
 export const checkUserExists = async (uid) => {
   const userRef = doc(db, 'users', uid);
@@ -197,27 +215,47 @@ export const getCarServiceHistory = async (userId, carId) => {
 export const createPartsRequest = async (requestData, userId) => {
   if (!requestData || !userId) throw new Error('Missing required data for parts request');
 
+  // Fetch mechanic details from users collection
+  let mechanicName = 'Unknown Mechanic';
+  let mechanicEmail = '';
+  
+  try {
+    const mechanicRef = doc(db, 'users', userId);
+    const mechanicDoc = await getDoc(mechanicRef);
+    
+    if (mechanicDoc.exists()) {
+      const mechanicData = mechanicDoc.data();
+      mechanicName = mechanicData.displayName || mechanicData.name || mechanicData.email || 'Unknown Mechanic';
+      mechanicEmail = mechanicData.email || '';
+    }
+  } catch (error) {
+    console.error('Error fetching mechanic details:', error);
+  }
+
   const parts = (requestData.parts || []).map(p => ({
     partId: p.partId || p.id || '',
     name: p.name || '',
     quantity: Number(p.quantity) || 0,
-    price: Number(p.price) || 0
+    price: Number(p.price) || 0,
+    workPerformed: p.workPerformed || ''
   }));
 
   const formatted = {
-    car: {
-      id: requestData.car?.id || '',
-      make: requestData.car?.make || '',
-      model: requestData.car?.model || '',
-      year: requestData.car?.year || '',
-      plateNumber: requestData.car?.plateNumber || ''
+    carDetails: {
+      id: requestData.car?.id || requestData.carDetails?.id || '',
+      make: requestData.car?.make || requestData.carDetails?.make || '',
+      model: requestData.car?.model || requestData.carDetails?.model || '',
+      year: requestData.car?.year || requestData.carDetails?.year || '',
+      plateNumber: requestData.car?.plateNumber || requestData.carDetails?.plateNumber || ''
     },
-    customerId: requestData.customer?.id || '',
-    customer: { name: requestData.customer?.displayName || '' },
+    customerId: requestData.customer?.id || requestData.customerId || '',
+    customerName: requestData.customer?.displayName || requestData.customer?.name || requestData.customerName || 'Unknown Customer',
     mechanicId: userId,
-    mechanicName: requestData.mechanicName || '',
-    mechanicHeadName: requestData.mechanicHeadName || '',
+    mechanicName: mechanicName,
+    mechanicEmail: mechanicEmail,
+    mechanicNames: requestData.mechanicNames || [],
     parts,
+    workDetails: requestData.workDetails || [],
     status: 'pending',
     urgent: Boolean(requestData.urgent),
     notes: requestData.notes || '',
@@ -262,30 +300,53 @@ export const registerWithEmail = async (email, password, displayName, role = 'us
   }
 };
 
-export const registerWithUsername = async ({ firstName, middleName = '', lastName, username, password, role = 'user', address = '', city = '', postalCode = '', phoneNumber = '', googleEmail = '' }) => {
+export const registerWithUsername = async ({ firstName, middleName = '', lastName, username, password, role = 'user', address = '', city = '', postalCode = '', phoneNumber = '', googleEmail = '', driversLicenseFile = null }) => {
   if (!firstName || !lastName || !username || !password) {
     throw new Error('First name, last name, username and password are required');
   }
 
+  if (!driversLicenseFile) {
+    throw new Error('Driver\'s license is required for registration');
+  }
+
   const syntheticEmail = `${username}@motohub.local`;
+  let userCredential = null;
 
   try {
-    const cred = await createUserWithEmailAndPassword(auth, syntheticEmail, password);
+    userCredential = await createUserWithEmailAndPassword(auth, syntheticEmail, password);
 
     const displayName = `${firstName}${middleName ? ' ' + middleName : ''} ${lastName}`.trim();
 
     try {
-      await updateProfile(cred.user, { displayName });
+      await updateProfile(userCredential.user, { displayName });
     } catch (err) {
       console.warn('updateProfile failed:', err);
     }
 
+    // Convert driver's license to base64
+    let driversLicenseBase64 = null;
+    try {
+      driversLicenseBase64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(driversLicenseFile);
+      });
+      console.log('Driver\'s license converted to base64 successfully');
+    } catch (conversionError) {
+      console.error('Error converting driver\'s license:', conversionError);
+      // Delete the created user account if conversion fails
+      if (userCredential && userCredential.user) {
+        await userCredential.user.delete();
+      }
+      throw new Error('Failed to process driver\'s license. Please try again.');
+    }
+
     // Determine if profile is complete based on required fields
-    // Only address and phoneNumber are truly required (googleEmail is optional)
-    const hasRequiredFields = !!(address && phoneNumber);
+    const hasRequiredFields = !!(address && phoneNumber && driversLicenseBase64);
     
     const userDoc = {
-      uid: cred.user.uid,
+      uid: userCredential.user.uid,
       displayName,
       firstName,
       middleName: middleName || null,
@@ -298,16 +359,30 @@ export const registerWithUsername = async ({ firstName, middleName = '', lastNam
       postalCode: postalCode || null,
       phoneNumber: phoneNumber || null,
       role,
+      status: 'pending', // Set status to pending for admin verification
+      driversLicenseBase64: driversLicenseBase64,
+      verified: false,
       profileCompleted: hasRequiredFields,
       isNewUser: !hasRequiredFields,
       createdAt: new Date().toISOString()
     };
 
-    await setDoc(doc(db, 'users', cred.user.uid), userDoc);
+    await setDoc(doc(db, 'users', userCredential.user.uid), userDoc);
 
-    return { uid: cred.user.uid, displayName, username, profileCompleted: hasRequiredFields };
+    // Sign out the user immediately after registration since they need verification
+    await auth.signOut();
+
+    return { uid: userCredential.user.uid, displayName, username, profileCompleted: hasRequiredFields, status: 'pending' };
   } catch (error) {
     console.error('Registration (username) error:', error);
+    // Clean up if user was created but something failed
+    if (userCredential && userCredential.user && error.message !== 'Failed to process driver\'s license. Please try again.') {
+      try {
+        await userCredential.user.delete();
+      } catch (deleteError) {
+        console.error('Error cleaning up user account:', deleteError);
+      }
+    }
     throw error;
   }
 };

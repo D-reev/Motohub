@@ -3,9 +3,9 @@ import { useAuth } from '../context/AuthContext';
 import { useSidebar } from '../context/SidebarContext';
 import Loading from '../components/Loading';
 import { getFirestore, collection, getDocs, updateDoc, deleteDoc, doc, setDoc } from 'firebase/firestore';
-import { SearchOutlined, UserAddOutlined, EditOutlined, DeleteOutlined, FilterOutlined } from '@ant-design/icons';
+import { SearchOutlined, UserAddOutlined, EditOutlined, StopOutlined, FilterOutlined } from '@ant-design/icons';
 import { ChevronDown, Mail, Phone, MapPin, Car } from 'lucide-react';
-import { Table, Tag, Input, Button, Space, Avatar, ConfigProvider, Select, message } from 'antd';
+import { Table, Tag, Input, Button, Space, Avatar, ConfigProvider, Select, message, Alert, Modal } from 'antd';
 import AdminSidebar from '../components/AdminSidebar';
 import SuperAdminSidebar from '../components/SuperAdminSidebar';
 import EditUserModal from '../components/modals/EditUserModal';
@@ -27,6 +27,7 @@ export default function UserManagement() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [expandedRowKeys, setExpandedRowKeys] = useState([]);
   const [expandedMobileCards, setExpandedMobileCards] = useState([]);
   const [selectedUser, setSelectedUser] = useState(null);
@@ -102,20 +103,27 @@ export default function UserManagement() {
     }
   };
 
-  const handleDeleteUser = async () => {
+  const handleDisableUser = async () => {
     setIsSubmitting(true);
     try {
-      const userToDeleteData = users.find(u => u.id === userToDelete.id);
+      const userToDisableData = users.find(u => u.id === userToDelete.id);
       
-      await deleteDoc(doc(db, 'users', userToDelete.id));
+      // Update user status to disabled instead of deleting
+      const userRef = doc(db, 'users', userToDelete.id);
+      await updateDoc(userRef, {
+        status: 'disabled',
+        disabledAt: new Date().toISOString(),
+        disabledBy: user.uid,
+        updatedAt: new Date().toISOString()
+      });
       
-      // Log the user deletion
-      if (userToDeleteData) {
+      // Log the user disable action
+      if (userToDisableData) {
         await logHelpers.deleteUser(
           user.uid,
           user.displayName || user.email,
           user.role,
-          userToDeleteData
+          { ...userToDisableData, status: 'disabled' }
         );
       }
       
@@ -123,12 +131,53 @@ export default function UserManagement() {
       if (expandedRowKeys.includes(userToDelete.id)) {
         setExpandedRowKeys([]);
       }
-      message.success('User deleted successfully');
+      message.success('User account disabled successfully');
       setIsDeleteModalOpen(false);
       setUserToDelete(null);
     } catch (error) {
-      console.error('Error deleting user:', error);
-      message.error('Failed to delete user. Please try again.');
+      console.error('Error disabling user:', error);
+      message.error('Failed to disable user. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleEnableUser = async () => {
+    setIsSubmitting(true);
+    try {
+      const userToEnableData = users.find(u => u.id === userToDelete.id);
+      
+      // Update user status to active
+      const userRef = doc(db, 'users', userToDelete.id);
+      await updateDoc(userRef, {
+        status: 'active',
+        enabledAt: new Date().toISOString(),
+        enabledBy: user.uid,
+        updatedAt: new Date().toISOString()
+      });
+      
+      // Log the user enable action
+      if (userToEnableData) {
+        await logHelpers.updateUser(
+          user.uid,
+          user.displayName || user.email,
+          user.role,
+          userToDelete.id,
+          userToEnableData,
+          { ...userToEnableData, status: 'active' }
+        );
+      }
+      
+      await fetchUsers();
+      if (expandedRowKeys.includes(userToDelete.id)) {
+        setExpandedRowKeys([]);
+      }
+      message.success('User account enabled successfully');
+      setIsDeleteModalOpen(false);
+      setUserToDelete(null);
+    } catch (error) {
+      console.error('Error enabling user:', error);
+      message.error('Failed to enable user. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -254,7 +303,8 @@ export default function UserManagement() {
     const matchesSearch = user.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          user.displayName?.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesRole = roleFilter === 'all' || user.role === roleFilter;
-    return matchesSearch && matchesRole;
+    const matchesStatus = statusFilter === 'all' || user.status === statusFilter;
+    return matchesSearch && matchesRole && matchesStatus;
   });
 
   const formatDate = (dateString) => {
@@ -316,8 +366,135 @@ export default function UserManagement() {
             <span className="user-expanded-label">Last Updated</span>
             <span className="user-expanded-value">{formatDate(record.updatedAt)}</span>
           </div>
+          {record.driversLicenseBase64 && (
+            <div className="user-expanded-item" style={{ gridColumn: '1 / -1' }}>
+              <span className="user-expanded-label">Driver's License</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '8px' }}>
+                <img 
+                  src={record.driversLicenseBase64} 
+                  alt="Driver's License" 
+                  style={{ 
+                    maxWidth: '300px', 
+                    maxHeight: '200px', 
+                    border: '2px solid #e5e7eb', 
+                    borderRadius: '8px',
+                    cursor: 'pointer'
+                  }}
+                  onClick={() => {
+                    const win = window.open();
+                    win.document.write(`<img src="${record.driversLicenseBase64}" style="max-width:100%; height:auto;" />`);
+                  }}
+                />
+                <Button 
+                  size="small"
+                  onClick={() => {
+                    const win = window.open();
+                    win.document.write(`<img src="${record.driversLicenseBase64}" style="max-width:100%; height:auto;" />`);
+                  }}
+                  style={{ marginLeft: '8px' }}
+                >
+                  View Full Size
+                </Button>
+              </div>
+            </div>
+          )}
+          {record.status === 'pending' && (
+            <div className="user-expanded-item" style={{ gridColumn: '1 / -1' }}>
+              <Alert
+                message="Pending Verification"
+                description="This user account is pending verification. Review the driver's license and approve or reject the account."
+                type="warning"
+                showIcon
+                style={{ marginTop: '12px' }}
+              />
+            </div>
+          )}
         </div>
         <div className="user-expanded-actions">
+          {record.status === 'pending' && (
+            <>
+              <Button
+                style={{
+                  background: '#10B981',
+                  borderColor: '#10B981',
+                  color: '#FFFFFF',
+                  fontWeight: 600,
+                }}
+                onClick={async () => {
+                  try {
+                    const userRef = doc(db, 'users', record.id);
+                    await updateDoc(userRef, {
+                      status: 'active',
+                      verified: true,
+                      verifiedAt: new Date().toISOString(),
+                      verifiedBy: user.uid,
+                      updatedAt: new Date().toISOString()
+                    });
+                    message.success({
+                      content: (
+                        <div>
+                          <strong>✅ Account Approved!</strong>
+                          <div style={{ marginTop: '4px', fontSize: '13px' }}>
+                            User <strong>{record.displayName}</strong> can now log in to their account.
+                          </div>
+                        </div>
+                      ),
+                      duration: 5,
+                    });
+                    await fetchUsers();
+                    setExpandedRowKeys([]);
+                  } catch (error) {
+                    console.error('Error approving user:', error);
+                    message.error('Failed to approve user');
+                  }
+                }}
+              >
+                Approve Account
+              </Button>
+              <Button
+                danger
+                onClick={() => {
+                  Modal.confirm({
+                    title: 'Reject Account',
+                    content: 'Are you sure you want to reject this account? The user will need to register again.',
+                    okText: 'Reject',
+                    okButtonProps: { danger: true },
+                    cancelText: 'Cancel',
+                    centered: true,
+                    onOk: async () => {
+                      try {
+                        const userRef = doc(db, 'users', record.id);
+                        await updateDoc(userRef, {
+                          status: 'rejected',
+                          rejectedAt: new Date().toISOString(),
+                          rejectedBy: user.uid,
+                          updatedAt: new Date().toISOString()
+                        });
+                        message.warning({
+                          content: (
+                            <div>
+                              <strong>❌ Account Rejected</strong>
+                              <div style={{ marginTop: '4px', fontSize: '13px' }}>
+                                User <strong>{record.displayName}</strong> has been rejected and cannot log in.
+                              </div>
+                            </div>
+                          ),
+                          duration: 5,
+                        });
+                        await fetchUsers();
+                        setExpandedRowKeys([]);
+                      } catch (error) {
+                        console.error('Error rejecting user:', error);
+                        message.error('Failed to reject user');
+                      }
+                    }
+                  });
+                }}
+              >
+                Reject Account
+              </Button>
+            </>
+          )}
           <Button
             type="primary"
             icon={<EditOutlined />}
@@ -351,16 +528,34 @@ export default function UserManagement() {
               Add Car
             </Button>
           )}
-          <Button
-            danger
-            icon={<DeleteOutlined />}
-            onClick={() => {
-              setUserToDelete(record);
-              setIsDeleteModalOpen(true);
-            }}
-          >
-            Delete User
-          </Button>
+          {record.status === 'disabled' ? (
+            <Button
+              icon={<StopOutlined />}
+              onClick={() => {
+                setUserToDelete(record);
+                setIsDeleteModalOpen(true);
+              }}
+              style={{
+                background: '#10B981',
+                borderColor: '#10B981',
+                color: '#FFFFFF',
+                fontWeight: 600,
+              }}
+            >
+              Enable User
+            </Button>
+          ) : (
+            <Button
+              danger
+              icon={<StopOutlined />}
+              onClick={() => {
+                setUserToDelete(record);
+                setIsDeleteModalOpen(true);
+              }}
+            >
+              Disable User
+            </Button>
+          )}
         </div>
       </div>
     );
@@ -423,6 +618,35 @@ export default function UserManagement() {
           user: { color: '#059669', bg: '#D1FAE5', label: 'Customer' },
         };
         const config = roleConfig[role] || roleConfig.user;
+        return (
+          <Tag 
+            style={{ 
+              backgroundColor: config.bg,
+              color: config.color,
+              border: 'none',
+              borderRadius: '6px',
+              padding: '4px 12px',
+              fontWeight: 500,
+              fontSize: '13px'
+            }}
+          >
+            {config.label}
+          </Tag>
+        );
+      },
+    },
+    {
+      title: 'Status',
+      dataIndex: 'status',
+      key: 'status',
+      width: 110,
+      render: (status) => {
+        const statusConfig = {
+          active: { color: '#059669', bg: '#D1FAE5', label: 'Active' },
+          disabled: { color: '#DC2626', bg: '#FEE2E2', label: 'Disabled' },
+          pending: { color: '#D97706', bg: '#FEF3C7', label: 'Pending' },
+        };
+        const config = statusConfig[status] || statusConfig.active;
         return (
           <Tag 
             style={{ 
@@ -513,6 +737,24 @@ export default function UserManagement() {
                     <Option value="admin">Admin</Option>
                     <Option value="mechanic">Mechanic Head</Option>
                     <Option value="user">Customer</Option>
+                  </Select>
+                  <Select
+                    value={statusFilter}
+                    onChange={(value) => setStatusFilter(value)}
+                    style={{ 
+                      width: 160,
+                      borderRadius: 8,
+                    }}
+                    size="large"
+                    suffixIcon={<FilterOutlined />}
+                    placement={isMobile ? "topLeft" : "bottomLeft"}
+                    getPopupContainer={(trigger) => trigger.parentNode}
+                  >
+                    <Option value="all">All Status</Option>
+                    <Option value="active">Active</Option>
+                    <Option value="disabled">Disabled</Option>
+                    <Option value="pending">Pending</Option>
+                    <Option value="rejected">Rejected</Option>
                   </Select>
                   <Input
                     placeholder="Search users..."
@@ -659,17 +901,36 @@ export default function UserManagement() {
                                     Add Car
                                   </button>
                                 )}
-                                <button
-                                  className="user-mobile-delete"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setUserToDelete(userItem);
-                                    setIsDeleteModalOpen(true);
-                                  }}
-                                >
-                                  <DeleteOutlined />
-                                  Delete
-                                </button>
+                                {userItem.status === 'disabled' ? (
+                                  <button
+                                    className="user-mobile-enable"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setUserToDelete(userItem);
+                                      setIsDeleteModalOpen(true);
+                                    }}
+                                    style={{
+                                      background: '#10B981',
+                                      borderColor: '#10B981',
+                                      color: '#FFFFFF'
+                                    }}
+                                  >
+                                    <StopOutlined />
+                                    Enable
+                                  </button>
+                                ) : (
+                                  <button
+                                    className="user-mobile-delete"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setUserToDelete(userItem);
+                                      setIsDeleteModalOpen(true);
+                                    }}
+                                  >
+                                    <StopOutlined />
+                                    Disable
+                                  </button>
+                                )}
                               </div>
                             </div>
                           )}
@@ -829,7 +1090,7 @@ export default function UserManagement() {
             setIsDeleteModalOpen(false);
             setUserToDelete(null);
           }}
-          onDelete={handleDeleteUser}
+          onDelete={userToDelete?.status === 'disabled' ? handleEnableUser : handleDisableUser}
           user={userToDelete}
           processing={isSubmitting}
         />

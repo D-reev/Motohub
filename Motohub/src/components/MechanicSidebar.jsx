@@ -9,7 +9,8 @@ import {
   ClipboardList,
   FileText,
   User,
-  LogOut
+  LogOut,
+  BarChart3
 } from 'lucide-react';
 import TriangleArrow from './TriangleArrow';
 import logo from '../assets/images/logo.jpeg';
@@ -80,11 +81,18 @@ export default function MechanicSidebar() {
     return (
       <>
         <NavItem 
+          icon={BarChart3} 
+          label="Analytics Dashboard" 
+          active={isPathActive('/mechanicheaddashboard')}
+          sidebarOpen={sidebarOpen}
+          onClick={() => navigate('/mechanicheaddashboard')}
+        />
+        <NavItem 
           icon={Wrench} 
           label="Customer Management" 
-          active={isPathActive('/mechanicdashboard')}
+          active={isPathActive('/customermanagement')}
           sidebarOpen={sidebarOpen}
-          onClick={() => navigate('/mechanicdashboard')}
+          onClick={() => navigate('/customermanagement')}
         />
         <NavItem 
           icon={ClipboardList} 
@@ -112,10 +120,16 @@ export default function MechanicSidebar() {
 
   const dockItems = [
     {
+      icon: <BarChart3 size={24} />,
+      label: 'Analytics',
+      onClick: () => navigate('/mechanicheaddashboard'),
+      className: isPathActive('/mechanicheaddashboard') ? 'active' : ''
+    },
+    {
       icon: <Wrench size={24} />,
       label: 'Customer Management',
-      onClick: () => navigate('/mechanicdashboard'),
-      className: isPathActive('/mechanicdashboard') ? 'active' : ''
+      onClick: () => navigate('/customermanagement'),
+      className: isPathActive('/customermanagement') ? 'active' : ''
     },
     {
       icon: <ClipboardList size={24} />,
@@ -148,7 +162,7 @@ export default function MechanicSidebar() {
           {sidebarOpen && (
             <div className="brand-text">
               <h1 className="brand-title">MOTOHUB</h1>
-              <p className="brand-subtitle">Mechanic Portal</p>
+              <p className="brand-subtitle">Mechanic Head Portal</p>
             </div>
           )}
         </div>
@@ -168,7 +182,7 @@ export default function MechanicSidebar() {
                 <div className="user-name">{user?.displayName || 'Guest'}</div>
                 <div className="user-status">
                   <div className="status-indicator"></div>
-                  <span className="user-role-text">Mechanic</span>
+                  <span className="user-role-text">Mechanic Head</span>
                 </div>
               </div>
             )}

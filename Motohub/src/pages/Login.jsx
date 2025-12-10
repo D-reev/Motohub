@@ -2,7 +2,7 @@ import React, { useState, useEffect, lazy, Suspense } from "react";
 import { useNavigate } from "react-router-dom";
 import { signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup } from "firebase/auth";
 import { auth } from "../config/firebase.js";
-import { createUserProfile, getUserRole } from '../utils/auth';
+import { createUserProfile, getUserRole, getUserData } from '../utils/auth';
 import { message, Alert, App } from 'antd';
 import '../css/Login.css';
 import { FcGoogle } from 'react-icons/fc';
@@ -10,6 +10,8 @@ import RegisterModal from '../components/modals/RegisterModal';
 import LoginModal from '../components/modals/LoginModal';
 import SuccessModal from '../components/modals/SuccessModal';
 import ForgotPasswordModal from '../components/modals/ForgotPasswordModal';
+import DisabledAccountModal from '../components/modals/DisabledAccountModal';
+import PendingVerificationModal from '../components/modals/PendingVerificationModal';
 import { useAuth } from '../context/AuthContext';
 
 const Threads = lazy(() => import('../components/Threads'));
@@ -25,6 +27,8 @@ function Login() {
   const [successOpen, setSuccessOpen] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
   const [forgotPasswordOpen, setForgotPasswordOpen] = useState(false);
+  const [disabledAccountOpen, setDisabledAccountOpen] = useState(false);
+  const [pendingVerificationOpen, setPendingVerificationOpen] = useState(false);
   const navigate = useNavigate();
   const [messageApi, contextHolder] = message.useMessage();
   const { user, loading } = useAuth();
@@ -34,8 +38,10 @@ function Login() {
   // Redirect if user is already authenticated
   useEffect(() => {
     if (!loading && user) {
-      console.log('User already authenticated, redirecting to dashboard...');
+      console.log('User already authenticated, checking status...');
       
+      // Don't check status in useEffect, let login handlers manage it
+      console.log('Redirecting to dashboard...');
       // Redirect based on role
       if (user.role === 'admin' || user.role === 'superadmin') {
         navigate('/admindashboard', { replace: true });
@@ -56,7 +62,23 @@ function Login() {
       const loginEmail = identifier.includes('@') ? identifier : `${identifier}@motohub.local`;
 
       const userCredential = await signInWithEmailAndPassword(auth, loginEmail, password);
-      const role = await getUserRole(userCredential.user.uid);
+      const userData = await getUserData(userCredential.user.uid);
+      
+      // Check if account is pending verification
+      if (userData && userData.status === 'pending') {
+        await auth.signOut();
+        setPendingVerificationOpen(true);
+        return;
+      }
+      
+      // Check if account is disabled
+      if (userData && userData.status === 'disabled') {
+        await auth.signOut();
+        setDisabledAccountOpen(true);
+        return;
+      }
+      
+      const role = userData?.role || 'user';
      
       messageApi.success('Login successful!');
       
@@ -85,6 +107,21 @@ function Login() {
       
       // Create user profile if it doesn't exist and check if profile is completed
       const { role, isNewUser, profileCompleted } = await createUserProfile(result.user);
+      
+      // Check if account is pending verification
+      const userData = await getUserData(result.user.uid);
+      if (userData && userData.status === 'pending') {
+        await auth.signOut();
+        setPendingVerificationOpen(true);
+        return;
+      }
+      
+      // Check if account is disabled
+      if (userData && userData.status === 'disabled') {
+        await auth.signOut();
+        setDisabledAccountOpen(true);
+        return;
+      }
       
       // If it's a new Google user or profile not completed, redirect to profile completion
       if (isNewUser || !profileCompleted) {
@@ -280,6 +317,30 @@ function Login() {
         <ForgotPasswordModal
           open={forgotPasswordOpen}
           onClose={() => setForgotPasswordOpen(false)}
+        />
+
+        <DisabledAccountModal
+          open={disabledAccountOpen}
+          onClose={async () => {
+            setDisabledAccountOpen(false);
+            setIsLoading(false); // Re-enable buttons
+            // Ensure user is signed out when modal is closed
+            if (auth.currentUser) {
+              await auth.signOut();
+            }
+          }}
+        />
+
+        <PendingVerificationModal
+          open={pendingVerificationOpen}
+          onClose={async () => {
+            setPendingVerificationOpen(false);
+            setIsLoading(false); // Re-enable buttons
+            // Ensure user is signed out when modal is closed
+            if (auth.currentUser) {
+              await auth.signOut();
+            }
+          }}
         />
         </div>
       </App>

@@ -506,6 +506,22 @@ export default function AllServiceReports() {
                     </div>
                   </Descriptions.Item>
                 )}
+                {selectedReport.dateReceived && (
+                  <Descriptions.Item label="Date Received">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#10B981', fontWeight: 600 }}>
+                      <Calendar size={16} />
+                      {formatDate(selectedReport.dateReceived)}
+                    </div>
+                  </Descriptions.Item>
+                )}
+                {selectedReport.dateReleased && (
+                  <Descriptions.Item label="Date Released">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#EF4444', fontWeight: 600 }}>
+                      <Calendar size={16} />
+                      {formatDate(selectedReport.dateReleased)}
+                    </div>
+                  </Descriptions.Item>
+                )}
                 {selectedReport.serviceType && (
                   <Descriptions.Item label="Service Type">
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>

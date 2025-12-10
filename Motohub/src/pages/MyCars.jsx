@@ -195,6 +195,7 @@ function MyCarsContent() {
     const [serviceHistory, setServiceHistory] = useState([]);
     const [loading, setLoading] = useState(false);
     const [lastServiceDisplay, setLastServiceDisplay] = useState(vehicle.lastService || 'N/A');
+    const [serviceCount, setServiceCount] = useState(0);
 
     const loadServiceHistory = async () => {
       try {
@@ -205,6 +206,9 @@ function MyCarsContent() {
           id: doc.id,
           ...doc.data()
         }));
+        
+        // Set service count
+        setServiceCount(history.length);
         
         // Sort by timestamp to get the most recent
         history.sort((a, b) => {
@@ -238,6 +242,20 @@ function MyCarsContent() {
       setShowHistoryModal(true);
     };
 
+    // Load service count on mount
+    useEffect(() => {
+      const loadCount = async () => {
+        try {
+          const historyRef = collection(db, `users/${user.uid}/cars/${vehicle.id}/serviceHistory`);
+          const snapshot = await getDocs(historyRef);
+          setServiceCount(snapshot.size);
+        } catch (error) {
+          console.error('Error loading service count:', error);
+        }
+      };
+      loadCount();
+    }, [vehicle.id]);
+
     return (
       <>
         <div className="vehicle-card">
@@ -261,6 +279,12 @@ function MyCarsContent() {
             </div>
 
             <div className="vehicle-specs">
+              <div className="vehicle-spec-item">
+                <span className="vehicle-spec-label">Total Services</span>
+                <span className="vehicle-spec-value" style={{ color: '#3B82F6', fontWeight: 600 }}>
+                  {serviceCount} {serviceCount === 1 ? 'service' : 'services'}
+                </span>
+              </div>
               <div className="vehicle-spec-item">
                 <span className="vehicle-spec-label">Mileage</span>
                 <span className="vehicle-spec-value">{vehicle.mileage} km</span>

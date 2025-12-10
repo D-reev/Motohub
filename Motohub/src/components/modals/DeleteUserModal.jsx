@@ -1,15 +1,17 @@
 import React from 'react';
 import { Modal, Descriptions, Button } from 'antd';
-import { ExclamationCircleOutlined } from '@ant-design/icons';
+import { ExclamationCircleOutlined, CheckCircleOutlined } from '@ant-design/icons';
 import './Modal.css';
 
 export default function DeleteUserModal({ user, open, onClose, onDelete, processing = false }) {
   if (!user) return null;
 
+  const isDisabled = user.status === 'disabled';
+
   return (
     <Modal
       open={open}
-      title="Delete User"
+      title={isDisabled ? "Enable User Account" : "Disable User Account"}
       onCancel={onClose}
       footer={null}
       width={500}
@@ -49,15 +51,35 @@ export default function DeleteUserModal({ user, open, onClose, onDelete, process
           background: linear-gradient(135deg, #DC2626, #B91C1C) !important;
           border-color: #DC2626 !important;
         }
+        .enable-confirm-btn {
+          height: 40px;
+          border-radius: 8px;
+          background: linear-gradient(135deg, #10B981, #059669) !important;
+          border-color: #10B981 !important;
+          color: #fff !important;
+          font-weight: 600;
+        }
+        .enable-confirm-btn:hover:not(:disabled) {
+          background: linear-gradient(135deg, #059669, #047857) !important;
+          border-color: #059669 !important;
+        }
       `}</style>
 
       <div style={{ marginBottom: '24px', textAlign: 'center' }}>
-        <ExclamationCircleOutlined style={{ fontSize: '48px', color: '#EF4444', marginBottom: '16px' }} />
+        {isDisabled ? (
+          <CheckCircleOutlined style={{ fontSize: '48px', color: '#10B981', marginBottom: '16px' }} />
+        ) : (
+          <ExclamationCircleOutlined style={{ fontSize: '48px', color: '#EF4444', marginBottom: '16px' }} />
+        )}
         <h3 style={{ margin: 0, marginBottom: '8px', fontSize: '18px', fontWeight: 600 }}>
-          Are you sure you want to delete this user?
+          {isDisabled 
+            ? "Are you sure you want to enable this user account?"
+            : "Are you sure you want to disable this user account?"}
         </h3>
         <p style={{ color: '#666', margin: 0 }}>
-          This action cannot be undone. All user data will be permanently removed.
+          {isDisabled
+            ? "The user will be able to log in again and access the system."
+            : "The user will not be able to log in. This action can be reversed by an administrator."}
         </p>
       </div>
 
@@ -77,11 +99,11 @@ export default function DeleteUserModal({ user, open, onClose, onDelete, process
           Cancel
         </Button>
         <Button 
-          className="delete-confirm-btn"
+          className={isDisabled ? "enable-confirm-btn" : "delete-confirm-btn"}
           onClick={() => onDelete(user.id)}
           loading={processing}
         >
-          Delete User
+          {isDisabled ? "Enable Account" : "Disable Account"}
         </Button>
       </div>
     </Modal>

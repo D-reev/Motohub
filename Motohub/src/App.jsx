@@ -9,7 +9,7 @@ import UserDashboard from "./pages/UserDashboard";
 import ProtectedRoute from "./components/ProtectedRoute";
 import UserManagement from "./pages/UserManagement";
 import ServiceHistory from "./pages/ServiceHistory";
-import MechanicDashboard from "./pages/MechanicDashboard";
+import CustomerManagement from "./pages/CustomerManagement";
 import Inventory from "./pages/Inventory";
 import AdminRequests from "./pages/AdminRequests";
 import AdminLogs from "./pages/AdminLogs";
@@ -21,6 +21,8 @@ import PendingReports from "./pages/PendingReports";
 import AllCustomerCars from "./pages/AllCustomerCars";
 import AllServiceReports from "./pages/AllServiceReports";
 import AllPartsRequests from "./pages/AllPartsRequests";
+import MechanicHeadDashboard from "./pages/MechanicHeadDashboard";
+import DecisionSupport from "./pages/DecisionSupport";
 
 import "./App.css";
 
@@ -70,6 +72,11 @@ function App() {
               <AdminPromotions />
             </ProtectedRoute>
           } />
+          <Route path="/decisionsupport" element={
+            <ProtectedRoute allowedRoles={['admin', 'superadmin']}>
+              <DecisionSupport />
+            </ProtectedRoute>
+          } />
 
           {/* SuperAdmin Only Routes */}
           <Route path="/superadmin/customercars" element={
@@ -89,14 +96,20 @@ function App() {
           } />
 
           {/* Mechanic Routes */}
-          <Route path="/mechanicdashboard" element={
+          <Route path="/mechanicdashboard" element={<Navigate to="/customermanagement" replace />} />
+          <Route path="/mechanicheaddashboard" element={
             <ProtectedRoute allowedRoles={['mechanic', 'admin', 'superadmin']}>
-              <MechanicDashboard />
+              <MechanicHeadDashboard />
             </ProtectedRoute>
           } />
           <Route path="/mechanicdashboard/profile" element={
             <ProtectedRoute allowedRoles={['mechanic', 'admin', 'superadmin']}>
               <ProfileSection />
+            </ProtectedRoute>
+          } />
+          <Route path="/customermanagement" element={
+            <ProtectedRoute allowedRoles={['mechanic', 'admin', 'superadmin']}>
+              <CustomerManagement />
             </ProtectedRoute>
           } />
           <Route path="/mechanicdashboard/requests" element={

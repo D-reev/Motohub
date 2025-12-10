@@ -3,8 +3,9 @@ import { useAuth } from '../context/AuthContext';
 import { useSidebar } from '../context/SidebarContext';
 import { getFirestore, collection, getDocs, doc, getDoc, updateDoc, query, where, onSnapshot } from 'firebase/firestore';
 import { SearchOutlined, FilterOutlined, InfoCircleOutlined, EditOutlined, CheckCircleOutlined } from '@ant-design/icons';
-import { Input, Button, Modal, ConfigProvider, Badge, Empty, Tabs, message, App, Tooltip } from 'antd';
-import { ChevronDown, Calendar, User, Car, FileText, RefreshCw } from 'lucide-react';
+import { Input, Button, Modal, ConfigProvider, Badge, Empty, Tabs, message, App, Tooltip, DatePicker } from 'antd';
+import { ChevronDown, Calendar, User, Car, FileText, RefreshCw, Clock, AlertCircle } from 'lucide-react';
+import dayjs from 'dayjs';
 import MechanicSidebar from '../components/MechanicSidebar';
 import SuperAdminSidebar from '../components/SuperAdminSidebar';
 import NavigationBar from '../components/NavigationBar';
@@ -29,6 +30,7 @@ export default function PendingReports() {
   const [currentPage, setCurrentPage] = useState(1);
   const [hasPendingParts, setHasPendingParts] = useState(false);
   const [checkingParts, setCheckingParts] = useState(false);
+  const [dateRange, setDateRange] = useState(null);
   const itemsPerPage = 12;
   const { user } = useAuth();
   const db = getFirestore();
@@ -245,6 +247,8 @@ export default function PendingReports() {
       workPerformed: updatedReport.workPerformed,
       partsUsed: updatedReport.partsUsed || '',
       recommendations: updatedReport.recommendations || '',
+      dateReceived: updatedReport.dateReceived || null,
+      dateReleased: updatedReport.dateReleased || null,
       lastModified: new Date().toISOString(),
       isEdited: true,
     };
@@ -296,12 +300,27 @@ export default function PendingReports() {
     try {
       if (!selectedReport?.id) return;
 
+      // Check if dateReceived is set (required)
+      if (!selectedReport.dateReceived) {
+        messageApi.warning('Please set the Date Received before completing the report');
+        setEditModalOpen(true);
+        setDetailsModalOpen(false);
+        return;
+      }
+
+      // Auto-set dateReleased to now if not already set
+      const currentDate = new Date().toISOString();
+      const dateReleased = selectedReport.dateReleased || currentDate;
+
+      const updateData = {
+        status: 'completed',
+        completedAt: currentDate,
+        dateReleased: dateReleased,
+      };
+
       // Update in top-level serviceReports collection
       const reportRef = doc(db, 'serviceReports', selectedReport.id);
-      await updateDoc(reportRef, {
-        status: 'completed',
-        completedAt: new Date().toISOString(),
-      });
+      await updateDoc(reportRef, updateData);
 
       // Update in nested collection for backward compatibility
       if (selectedReport.customerId && selectedReport.carId) {
@@ -309,10 +328,7 @@ export default function PendingReports() {
           db, 
           `users/${selectedReport.customerId}/cars/${selectedReport.carId}/serviceHistory/${selectedReport.id}`
         );
-        await updateDoc(nestedReportRef, {
-          status: 'completed',
-          completedAt: new Date().toISOString(),
-        });
+        await updateDoc(nestedReportRef, updateData);
       }
 
       messageApi.success('Report marked as completed');
@@ -334,7 +350,17 @@ export default function PendingReports() {
       report.mechanicName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       report.vehicle?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       report.plateNumber?.toLowerCase().includes(searchTerm.toLowerCase());
-    return matchesSearch;
+    
+    // Date range filter
+    let matchesDateRange = true;
+    if (dateRange && dateRange[0] && dateRange[1]) {
+      const reportDate = dayjs(report.timestamp);
+      const startDate = dayjs(dateRange[0]).startOf('day');
+      const endDate = dayjs(dateRange[1]).endOf('day');
+      matchesDateRange = reportDate.isAfter(startDate) && reportDate.isBefore(endDate);
+    }
+    
+    return matchesSearch && matchesDateRange;
   });
 
   const formatDate = (dateString) => {
@@ -441,6 +467,15 @@ export default function PendingReports() {
                 </p>
               </div>
               <div className="header-actions">
+                <DatePicker.RangePicker
+                  value={dateRange}
+                  onChange={(dates) => setDateRange(dates)}
+                  format="MMM DD, YYYY"
+                  placeholder={['Start Date', 'End Date']}
+                  size="large"
+                  style={{ width: 280 }}
+                  allowClear
+                />
                 <Input
                   placeholder="Search by customer, mechanic, or vehicle..."
                   prefix={<SearchOutlined style={{ color: '#9CA3AF' }} />}
@@ -510,7 +545,7 @@ export default function PendingReports() {
                       onClick={() => handleCardClick(report)}
                     >
                       <div className="report-card-header">
-                        <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                        <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
                           <Badge 
                             count={report.status === 'completed' ? 'Completed' : 'Pending'}
                             style={{ 
@@ -535,6 +570,37 @@ export default function PendingReports() {
                           {formatDate(report.timestamp)}
                         </div>
                       </div>
+
+                      {/* Task Details: Actual Date, Status, Delay Reason */}
+                      {activeTab === 'pending' && (
+                        <div style={{ 
+                          background: '#FEF3C7', 
+                          padding: '8px 12px', 
+                          borderRadius: '6px',
+                          marginTop: '8px',
+                          fontSize: '12px'
+                        }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
+                            <Clock size={14} color="#D97706" />
+                            <span style={{ fontWeight: 600, color: '#92400E' }}>Task Info:</span>
+                          </div>
+                          <div style={{ color: '#78350F', lineHeight: '1.5' }}>
+                            <div><strong>Created:</strong> {formatDate(report.timestamp)}</div>
+                            <div><strong>Status:</strong> {report.status || 'Pending'}</div>
+                            {report.delayReason && (
+                              <div style={{ marginTop: '4px', display: 'flex', gap: '4px' }}>
+                                <AlertCircle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
+                                <span><strong>Delay:</strong> {report.delayReason}</span>
+                              </div>
+                            )}
+                            {!report.delayReason && (
+                              <div style={{ marginTop: '4px', fontStyle: 'italic', opacity: 0.7 }}>
+                                No delay reported
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
 
                       <div className="report-card-body">
                         <div className="report-info-row">
@@ -719,6 +785,22 @@ export default function PendingReports() {
                       {formatDate(selectedReport.timestamp)}
                     </p>
                   </div>
+                  {selectedReport.dateReceived && (
+                    <div>
+                      <p style={{ fontSize: '0.875rem', color: '#6B7280', marginBottom: '0.25rem' }}>Date Received</p>
+                      <p style={{ fontSize: '1rem', fontWeight: 600, color: '#10B981', margin: 0 }}>
+                        {formatDate(selectedReport.dateReceived)}
+                      </p>
+                    </div>
+                  )}
+                  {selectedReport.dateReleased && (
+                    <div>
+                      <p style={{ fontSize: '0.875rem', color: '#6B7280', marginBottom: '0.25rem' }}>Date Released</p>
+                      <p style={{ fontSize: '1rem', fontWeight: 600, color: '#EF4444', margin: 0 }}>
+                        {formatDate(selectedReport.dateReleased)}
+                      </p>
+                    </div>
+                  )}
                   {selectedReport.isEdited && selectedReport.lastModified && (
                     <div>
                       <p style={{ fontSize: '0.875rem', color: '#6B7280', marginBottom: '0.25rem' }}>Last Modified</p>

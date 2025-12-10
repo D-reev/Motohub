@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Modal, Form, Input, List, Badge, Spin, Button, App, Divider, Typography } from 'antd';
+import { Modal, Form, Input, List, Badge, Spin, Button, App, Divider, Typography, DatePicker } from 'antd';
 import { EditOutlined, CheckCircleOutlined, ClockCircleOutlined, CloseCircleOutlined, PlusOutlined, MinusCircleOutlined, ShoppingCartOutlined } from '@ant-design/icons';
 import { getFirestore, collection, getDocs, query, where, addDoc, updateDoc, doc, onSnapshot } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
+import { createPartsRequest } from '../../utils/auth';
+import { logHelpers } from '../../utils/logger';
 import PartsRequestModal from './PartsRequestModal';
+import dayjs from 'dayjs';
 import './Modal.css';
 
 const { TextArea } = Input;
@@ -65,6 +68,8 @@ export default function EditReportModal({ report, onSave, onClose, open }) {
         formValues[`partsUsed_${i}`] = parts;
       });
       formValues.recommendations = report.recommendations || '';
+      formValues.dateReceived = report.dateReceived ? dayjs(report.dateReceived) : null;
+      formValues.dateReleased = report.dateReleased ? dayjs(report.dateReleased) : null;
       
       form.setFieldsValue(formValues);
       
@@ -299,7 +304,8 @@ export default function EditReportModal({ report, onSave, onClose, open }) {
       const allWorkParts = workPartsFields
         .map(index => ({
           partsUsed: values[`partsUsed_${index}`] || '',
-          workPerformed: values[`workPerformed_${index}`] || ''
+          workPerformed: values[`workPerformed_${index}`] || '',
+          isFromInventory: lockedPartsFields[index] || false
         }))
         .filter(pair => pair.partsUsed.trim() || pair.workPerformed.trim());
 
@@ -327,7 +333,87 @@ export default function EditReportModal({ report, onSave, onClose, open }) {
         workPerformed: workPerformedFormatted,
         partsUsed: partsUsedFormatted,
         recommendations: values.recommendations || '',
+        dateReceived: values.dateReceived ? values.dateReceived.toISOString() : report.dateReceived || null,
+        dateReleased: values.dateReleased ? values.dateReleased.toISOString() : report.dateReleased || null,
       };
+
+      // Submit parts request if there are inventory parts and changes were made
+      const inventoryWorkParts = allWorkParts.filter(pair => pair.isFromInventory);
+      
+      if (inventoryWorkParts.length > 0 && hasPartsChanges) {
+        try {
+          // Parse parts from the text and match with inventory
+          const requestedPartsData = [];
+          inventoryWorkParts.forEach(pair => {
+            if (pair.partsUsed.trim()) {
+              const partEntries = pair.partsUsed.split(',').map(p => p.trim());
+              partEntries.forEach(entry => {
+                const qtyMatch = entry.match(/\(Qty:\s*(\d+)\)/);
+                const partName = entry.replace(/\(Qty:\s*\d+\)/, '').trim();
+                const quantity = qtyMatch ? parseInt(qtyMatch[1]) : 1;
+
+                const matchedPart = inventoryParts.find(p => 
+                  p.name.toLowerCase() === partName.toLowerCase()
+                );
+
+                requestedPartsData.push({
+                  partId: matchedPart?.id || null,
+                  name: partName,
+                  quantity: quantity,
+                  price: matchedPart?.unitPrice || 0,
+                  workPerformed: pair.workPerformed
+                });
+              });
+            }
+          });
+
+          const carDetails = report.carDetails || report.car || {};
+          const make = report.make || carDetails.make || 'Unknown';
+          const model = report.model || carDetails.model || 'Unknown';
+          const year = report.year || carDetails.year || 'N/A';
+          const plateNumber = report.plateNumber || carDetails.plateNumber || 'N/A';
+
+          const partsRequestData = {
+            car: {
+              make: make,
+              model: model,
+              year: year,
+              plateNumber: plateNumber
+            },
+            customer: {
+              id: report.customerId,
+              displayName: report.customerName
+            },
+            customerId: report.customerId,
+            customerName: report.customerName,
+            parts: requestedPartsData,
+            workDetails: inventoryWorkParts,
+            mechanicNames: allMechanicNames,
+            urgent: false,
+            notes: `Service report parts request for ${year} ${make} ${model} (${plateNumber})`
+          };
+
+          const createdRequest = await createPartsRequest(partsRequestData, user.uid);
+          
+          // Log the parts request creation
+          await logHelpers.createPartsRequest(
+            user.uid,
+            createdRequest.mechanicName || user.displayName || user.email,
+            {
+              id: createdRequest.id,
+              ...createdRequest
+            }
+          );
+
+          messageApi.success({
+            content: `Parts request submitted! ${requestedPartsData.length} part(s) requested from inventory.`,
+            duration: 3,
+          });
+        } catch (partsError) {
+          console.error('Error submitting parts request:', partsError);
+          messageApi.warning('Report saved, but parts request failed');
+        }
+      }
       
       await onSave(updatedReport);
       
@@ -338,6 +424,7 @@ export default function EditReportModal({ report, onSave, onClose, open }) {
       setWorkPartsFields([0]);
       setLockedPartsFields({});
       setHasUnsavedChanges(false);
+      setHasPartsChanges(false);
     } catch (error) {
       console.error('Error updating report:', error);
       messageApi.error(error.message || 'Failed to update report');
@@ -1069,27 +1156,6 @@ export default function EditReportModal({ report, onSave, onClose, open }) {
               </div>
             </div>
           ))}
-          <Button
-            type="primary"
-            icon={<ShoppingCartOutlined />}
-            loading={isSubmittingRequest}
-            disabled={!hasPartsChanges}
-            onClick={handleSubmitPartsRequest}
-            style={{ 
-              marginTop: '12px',
-              background: hasPartsChanges ? 'linear-gradient(135deg, #FFC300 0%, #FFD54F 100%)' : '#D1D5DB',
-              borderColor: hasPartsChanges ? '#FFC300' : '#D1D5DB',
-              color: '#000',
-              height: '40px',
-              borderRadius: '8px',
-              fontWeight: 600,
-              boxShadow: hasPartsChanges ? '0 2px 4px rgba(255, 195, 0, 0.2)' : 'none',
-              width: '100%',
-              cursor: hasPartsChanges ? 'pointer' : 'not-allowed'
-            }}
-          >
-            Submit Request
-          </Button>
         </div>
 
         {/* Recommendations */}
@@ -1103,6 +1169,30 @@ export default function EditReportModal({ report, onSave, onClose, open }) {
             style={{ fontSize: '0.875rem' }}
           />
         </Form.Item>
+
+        {/* Date Received and Date Released */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+          <Form.Item
+            label="Date Received"
+            name="dateReceived"
+          >
+            <DatePicker
+              style={{ width: '100%' }}
+              format="YYYY-MM-DD"
+              placeholder="Select date received"
+            />
+          </Form.Item>
+          <Form.Item
+            label="Date Released"
+            name="dateReleased"
+          >
+            <DatePicker
+              style={{ width: '100%' }}
+              format="YYYY-MM-DD"
+              placeholder="Select date released"
+            />
+          </Form.Item>
+        </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '24px' }}>
           <Button

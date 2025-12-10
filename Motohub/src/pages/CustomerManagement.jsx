@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { useAuth } from '../context/AuthContext';
-import { useSidebar } from '../context/SidebarContext';
-import { useAuthNavigation } from '../hooks/useAuthNavigation';
+import { useAuth } from '../context/AuthContext.jsx';
+import { useSidebar } from '../context/SidebarContext.jsx';
+import { useAuthNavigation } from '../hooks/useAuthNavigation.js';
 import Loading from '../components/Loading.jsx';
 import { 
   collection, 
@@ -30,14 +30,14 @@ import {
 import { useNavigate, useLocation } from 'react-router-dom';
 import { getUserRole } from '../utils/auth.js';
 import MechanicSidebar from '../components/MechanicSidebar.jsx';
-import SuperAdminSidebar from '../components/SuperAdminSidebar';
+import SuperAdminSidebar from '../components/SuperAdminSidebar.jsx';
 import ServiceReportModal from '../components/modals/ServiceReportModal.jsx';
 import SuccessModal from '../components/modals/SuccessModal.jsx';
 import ProfileModal from '../components/modals/ProfileModal.jsx';
 import NavigationBar from "../components/NavigationBar.jsx";
-import '../css/MechanicDashboard.css';
+import '../css/CustomerManagement.css';
 
-export default function MechanicDashboard() {
+export default function CustomerManagement() {
   const { user } = useAuth();
   const { sidebarOpen } = useSidebar();
   const navigate = useNavigate();
@@ -237,7 +237,7 @@ export default function MechanicDashboard() {
       {user?.role === 'superadmin' ? (
         <SuperAdminSidebar />
       ) : (
-        <MechanicSidebar active={location.pathname === '/mechanicdashboard'} />
+        <MechanicSidebar active={location.pathname === '/customermanagement'} />
       )}
       <div className={`main-content${!sidebarOpen ? ' expanded' : ''}`}> 
         <NavigationBar

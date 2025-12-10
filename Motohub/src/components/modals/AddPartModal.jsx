@@ -16,6 +16,8 @@ export default function AddPartModal({ open = false, onClose = () => {}, onAdd =
   const [markupPercentage, setMarkupPercentage] = useState(20);
   const [salesPrice, setSalesPrice] = useState(0);
   const [suppliers, setSuppliers] = useState([]);
+  const [showCustomCategory, setShowCustomCategory] = useState(false);
+  const [customCategory, setCustomCategory] = useState('');
   const { message: messageApi, modal } = App.useApp();
   const db = getFirestore();
 
@@ -252,18 +254,55 @@ export default function AddPartModal({ open = false, onClose = () => {}, onAdd =
           <Form.Item
             label="Category"
             name="category"
-            rules={[{ required: true, message: 'Please select category' }]}
+            rules={[{ required: true, message: 'Please select or enter category' }]}
           >
-            <Select placeholder="Select Category" size="large">
-              <Option value="Engine">Engine</Option>
-              <Option value="Transmission">Transmission</Option>
-              <Option value="Brake">Brake</Option>
-              <Option value="Suspension">Suspension</Option>
-              <Option value="Electrical">Electrical</Option>
-              <Option value="Body">Body</Option>
-              <Option value="Accessories">Accessories</Option>
-              <Option value="Other">Other</Option>
-            </Select>
+            {showCustomCategory ? (
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <Input
+                  placeholder="Enter new category name"
+                  size="large"
+                  value={customCategory}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setCustomCategory(value);
+                    form.setFieldsValue({ category: value });
+                  }}
+                />
+                <Button
+                  size="large"
+                  onClick={() => {
+                    setShowCustomCategory(false);
+                    setCustomCategory('');
+                    form.setFieldsValue({ category: undefined });
+                  }}
+                >
+                  Cancel
+                </Button>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <Select placeholder="Select Category" size="large" style={{ flex: 1 }}>
+                  <Option value="Accessories">Accessories</Option>
+                  <Option value="Body">Body</Option>
+                  <Option value="Brake">Brake</Option>
+                  <Option value="Electrical">Electrical</Option>
+                  <Option value="Engine">Engine</Option>
+                  <Option value="Suspension">Suspension</Option>
+                  <Option value="Transmission">Transmission</Option>
+                  <Option value="Other">Other</Option>
+                </Select>
+                <Button
+                  size="large"
+                  onClick={() => {
+                    setShowCustomCategory(true);
+                    form.setFieldsValue({ category: undefined });
+                  }}
+                  style={{ background: '#FFC300', borderColor: '#FFC300', color: '#000' }}
+                >
+                  New
+                </Button>
+              </div>
+            )}
           </Form.Item>
 
           <Form.Item

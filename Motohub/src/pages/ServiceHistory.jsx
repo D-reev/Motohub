@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useSidebar } from '../context/SidebarContext';
-import { getFirestore, collection, getDocs, doc, updateDoc, getDoc, setDoc } from 'firebase/firestore';
+import { getFirestore, collection, getDocs, doc, updateDoc, getDoc, setDoc, addDoc } from 'firebase/firestore';
 import { Wrench, Calendar, Clock, Car, ChevronDown, ChevronUp, Star, Filter, Search } from 'lucide-react';
 import { message, Rate, Input, Button } from 'antd';
 import UserSidebar from '../components/UserSidebar';
@@ -109,31 +109,20 @@ function ServiceHistory() {
         // Continue even if top-level update fails
       }
 
-      // Update mechanic's rating profile
-      const mechanicRatingRef = doc(db, `mechanicRatings/${service.mechanicId}`);
-      const mechanicRatingDoc = await getDoc(mechanicRatingRef);
+      // Save review to shopReviews collection (for overall shop rating)
+      const shopReviewData = {
+        customerId: user.uid,
+        customerName: user.displayName || user.email?.split('@')[0] || 'Anonymous',
+        rating: rating,
+        comment: comment,
+        serviceId: service.id,
+        mechanicId: service.mechanicId,
+        mechanicName: service.mechanicName || 'Unknown',
+        vehicle: service.vehicle || '',
+        createdAt: new Date()
+      };
 
-      if (mechanicRatingDoc.exists()) {
-        const currentData = mechanicRatingDoc.data();
-        const totalRatings = currentData.totalRatings || 0;
-        const totalScore = currentData.totalScore || 0;
-        
-        await updateDoc(mechanicRatingRef, {
-          totalRatings: totalRatings + 1,
-          totalScore: totalScore + rating,
-          averageRating: (totalScore + rating) / (totalRatings + 1),
-          lastUpdated: new Date().toISOString()
-        });
-      } else {
-        await setDoc(mechanicRatingRef, {
-          mechanicId: service.mechanicId,
-          mechanicName: service.mechanicName,
-          totalRatings: 1,
-          totalScore: rating,
-          averageRating: rating,
-          lastUpdated: new Date().toISOString()
-        });
-      }
+      await addDoc(collection(db, 'shopReviews'), shopReviewData);
 
       message.success('Thank you for your rating!');
       setRating(0);
@@ -328,6 +317,77 @@ function ServiceHistory() {
             <p>View all your past vehicle service records</p>
           </div>
 
+          {/* Statistics Summary */}
+          {serviceHistory.length > 0 && (
+            <div className="service-stats-summary" style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+              gap: '1rem',
+              marginBottom: '1.5rem',
+              padding: '0 1rem'
+            }}>
+              <div style={{
+                background: 'linear-gradient(135deg, #3B82F6 0%, #60A5FA 100%)',
+                padding: '1.5rem',
+                borderRadius: '12px',
+                color: 'white',
+                boxShadow: '0 4px 6px rgba(59, 130, 246, 0.2)'
+              }}>
+                <div style={{ fontSize: '2rem', fontWeight: 700, marginBottom: '0.25rem' }}>
+                  {serviceHistory.length}
+                </div>
+                <div style={{ fontSize: '0.875rem', opacity: 0.9 }}>
+                  Total Services Availed
+                </div>
+              </div>
+              
+              <div style={{
+                background: 'linear-gradient(135deg, #10B981 0%, #34D399 100%)',
+                padding: '1.5rem',
+                borderRadius: '12px',
+                color: 'white',
+                boxShadow: '0 4px 6px rgba(16, 185, 129, 0.2)'
+              }}>
+                <div style={{ fontSize: '2rem', fontWeight: 700, marginBottom: '0.25rem' }}>
+                  {serviceHistory.filter(s => s.status === 'completed').length}
+                </div>
+                <div style={{ fontSize: '0.875rem', opacity: 0.9 }}>
+                  Completed Services
+                </div>
+              </div>
+              
+              <div style={{
+                background: 'linear-gradient(135deg, #F59E0B 0%, #FBBF24 100%)',
+                padding: '1.5rem',
+                borderRadius: '12px',
+                color: 'white',
+                boxShadow: '0 4px 6px rgba(245, 158, 11, 0.2)'
+              }}>
+                <div style={{ fontSize: '2rem', fontWeight: 700, marginBottom: '0.25rem' }}>
+                  {serviceHistory.filter(s => s.status === 'pending' || s.status === 'in-progress').length}
+                </div>
+                <div style={{ fontSize: '0.875rem', opacity: 0.9 }}>
+                  Pending Services
+                </div>
+              </div>
+              
+              <div style={{
+                background: 'linear-gradient(135deg, #8B5CF6 0%, #A78BFA 100%)',
+                padding: '1.5rem',
+                borderRadius: '12px',
+                color: 'white',
+                boxShadow: '0 4px 6px rgba(139, 92, 246, 0.2)'
+              }}>
+                <div style={{ fontSize: '2rem', fontWeight: 700, marginBottom: '0.25rem' }}>
+                  {new Set(serviceHistory.map(s => s.plateNumber)).size}
+                </div>
+                <div style={{ fontSize: '0.875rem', opacity: 0.9 }}>
+                  Vehicles Serviced
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Filter and Search Section */}
           <div className="service-filters-card">
             <div className="filters-row">
@@ -491,6 +551,36 @@ function ServiceHistory() {
                                         <p>{service.recommendations}</p>
                                       </div>
                                     )}
+
+                                    {(service.dateReceived || service.dateReleased) && (
+                                      <div className="expanded-section">
+                                        <h5>Service Timeline</h5>
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                          {service.dateReceived && (
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                              <Calendar size={16} style={{ color: '#10B981' }} />
+                                              <span style={{ fontWeight: 600, color: '#10B981' }}>Received:</span>
+                                              <span>{new Date(service.dateReceived).toLocaleDateString('en-US', { 
+                                                year: 'numeric', 
+                                                month: 'long', 
+                                                day: 'numeric' 
+                                              })}</span>
+                                            </div>
+                                          )}
+                                          {service.dateReleased && (
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                              <Calendar size={16} style={{ color: '#EF4444' }} />
+                                              <span style={{ fontWeight: 600, color: '#EF4444' }}>Released:</span>
+                                              <span>{new Date(service.dateReleased).toLocaleDateString('en-US', { 
+                                                year: 'numeric', 
+                                                month: 'long', 
+                                                day: 'numeric' 
+                                              })}</span>
+                                            </div>
+                                          )}
+                                        </div>
+                                      </div>
+                                    )}
                                   </div>
 
                                   {service.nextServiceDate && (
@@ -596,6 +686,36 @@ function ServiceHistory() {
                                 <div className="service-mobile-section">
                                   <h5>Recommendations</h5>
                                   <p>{service.recommendations}</p>
+                                </div>
+                              )}
+
+                              {(service.dateReceived || service.dateReleased) && (
+                                <div className="service-mobile-section">
+                                  <h5>Service Timeline</h5>
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                    {service.dateReceived && (
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                        <Calendar size={16} style={{ color: '#10B981' }} />
+                                        <span style={{ fontWeight: 600, color: '#10B981' }}>Received:</span>
+                                        <span>{new Date(service.dateReceived).toLocaleDateString('en-US', { 
+                                          year: 'numeric', 
+                                          month: 'short', 
+                                          day: 'numeric' 
+                                        })}</span>
+                                      </div>
+                                    )}
+                                    {service.dateReleased && (
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                        <Calendar size={16} style={{ color: '#EF4444' }} />
+                                        <span style={{ fontWeight: 600, color: '#EF4444' }}>Released:</span>
+                                        <span>{new Date(service.dateReleased).toLocaleDateString('en-US', { 
+                                          year: 'numeric', 
+                                          month: 'short', 
+                                          day: 'numeric' 
+                                        })}</span>
+                                      </div>
+                                    )}
+                                  </div>
                                 </div>
                               )}
 

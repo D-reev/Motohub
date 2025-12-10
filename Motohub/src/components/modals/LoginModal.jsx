@@ -4,15 +4,19 @@ import { UserOutlined, LockOutlined, MailOutlined, ExclamationCircleOutlined, In
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { auth, db } from '../../config/firebase';
 import { collection, getDocs, query, where } from 'firebase/firestore';
-import { getUserRole } from '../../utils/auth';
+import { getUserRole, getUserData } from '../../utils/auth';
 import { useNavigate } from 'react-router-dom';
 import ForgotPasswordModal from './ForgotPasswordModal';
+import DisabledAccountModal from './DisabledAccountModal';
+import PendingVerificationModal from './PendingVerificationModal';
 import './Modal.css';
 
 export default function LoginModal({ open, onClose, onSwitchToRegister }) {
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
   const [forgotPasswordOpen, setForgotPasswordOpen] = useState(false);
+  const [disabledAccountOpen, setDisabledAccountOpen] = useState(false);
+  const [pendingVerificationOpen, setPendingVerificationOpen] = useState(false);
   const navigate = useNavigate();
   const { modal } = App.useApp();
 
@@ -85,7 +89,25 @@ export default function LoginModal({ open, onClose, onSwitchToRegister }) {
       console.log('Attempting login with:', loginEmail); // Debug log
       
       const userCredential = await signInWithEmailAndPassword(auth, loginEmail, values.password);
-      const role = await getUserRole(userCredential.user.uid);
+      const userData = await getUserData(userCredential.user.uid);
+      
+      // Check if account is pending verification
+      if (userData && userData.status === 'pending') {
+        await auth.signOut();
+        setPendingVerificationOpen(true);
+        setLoading(false);
+        return;
+      }
+      
+      // Check if account is disabled
+      if (userData && userData.status === 'disabled') {
+        await auth.signOut();
+        setDisabledAccountOpen(true);
+        setLoading(false);
+        return;
+      }
+      
+      const role = userData?.role || 'user';
       
       message.success('Login successful!');
       form.resetFields();
@@ -374,6 +396,28 @@ export default function LoginModal({ open, onClose, onSwitchToRegister }) {
       <ForgotPasswordModal 
         open={forgotPasswordOpen} 
         onClose={() => setForgotPasswordOpen(false)} 
+      />
+
+      <DisabledAccountModal
+        open={disabledAccountOpen}
+        onClose={async () => {
+          setDisabledAccountOpen(false);
+          // Ensure user is signed out when modal is closed
+          if (auth.currentUser) {
+            await auth.signOut();
+          }
+        }}
+      />
+
+      <PendingVerificationModal
+        open={pendingVerificationOpen}
+        onClose={async () => {
+          setPendingVerificationOpen(false);
+          // Ensure user is signed out when modal is closed
+          if (auth.currentUser) {
+            await auth.signOut();
+          }
+        }}
       />
     </>
   );

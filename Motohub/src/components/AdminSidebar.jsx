@@ -12,7 +12,8 @@ import {
   Package,
   ClipboardList,
   FileText,
-  Tag
+  Tag,
+  BarChart3
 } from 'lucide-react';
 import TriangleArrow from './TriangleArrow';
 import logo from '../assets/images/logo.jpeg';
@@ -96,6 +97,13 @@ export default function AdminSidebar() {
           sidebarOpen={sidebarOpen}
           onClick={() => navigate(`${basePath}`)}
         />
+        <NavItem
+          icon={BarChart3}
+          label="Decision Support"
+          active={location.pathname === '/decisionsupport'}
+          sidebarOpen={sidebarOpen}
+          onClick={() => navigate('/decisionsupport')}
+        />
         <NavItem 
           icon={Users} 
           label="User Management" 
@@ -166,6 +174,12 @@ export default function AdminSidebar() {
       label: 'Promotions',
       onClick: () => navigate(`${basePath}/promotions`),
       className: isPathActive('/promotions', isSuperAdmin) ? 'active' : ''
+    },
+    {
+      icon: <BarChart3 size={24} />,
+      label: 'DSS',
+      onClick: () => navigate('/decisionsupport'),
+      className: location.pathname === '/decisionsupport' ? 'active' : ''
     },
     {
       icon: <LogOut size={24} />,

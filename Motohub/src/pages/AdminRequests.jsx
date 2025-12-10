@@ -2,16 +2,20 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useSidebar } from '../context/SidebarContext';
 import { getFirestore, collection, getDocs, updateDoc, doc, query, orderBy, getDoc, runTransaction } from 'firebase/firestore';
-import { SearchOutlined, FilterOutlined, InfoCircleOutlined, MoreOutlined, PlusOutlined, CheckOutlined, CloseOutlined, EditOutlined } from '@ant-design/icons';
+import { SearchOutlined, FilterOutlined, InfoCircleOutlined, MoreOutlined, PlusOutlined, CheckOutlined, CloseOutlined, EditOutlined, HistoryOutlined } from '@ant-design/icons';
 import { Input, Button, Avatar, Dropdown, Menu, Modal, message, App, ConfigProvider } from 'antd';
 import { ChevronDown, Car, Package } from 'lucide-react';
 import AdminSidebar from '../components/AdminSidebar';
 import SuperAdminSidebar from '../components/SuperAdminSidebar';
 import NavigationBar from '../components/NavigationBar';
 import ProfileModal from '../components/modals/ProfileModal';
+import RequestHistoryModal from '../components/modals/RequestHistoryModal';
+import AdminEditRequestModal from '../components/modals/AdminEditRequestModal';
+import RefundRequestModal from '../components/modals/RefundRequestModal';
 import Loading from '../components/Loading';
 import { logHelpers } from '../utils/logger';
 import { notifyRequestStatusChange } from '../utils/auth';
+import { trackRequestApproval, trackRequestRejection, trackRequestRefund } from '../utils/requestHistory';
 import '../css/AdminRequest.css';
 
 function AdminRequestsContent() {
@@ -24,9 +28,14 @@ function AdminRequestsContent() {
   const [activeTab, setActiveTab] = useState('overview');
   const [selectedRequest, setSelectedRequest] = useState(null);
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
+  const [historyModalOpen, setHistoryModalOpen] = useState(false);
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [refundModalOpen, setRefundModalOpen] = useState(false);
+  const [refunding, setRefunding] = useState(false);
   const [expandedMobileCards, setExpandedMobileCards] = useState([]);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
+  const [laborCost, setLaborCost] = useState(0);
   const { user } = useAuth();
   const db = getFirestore();
 
@@ -47,26 +56,34 @@ function AdminRequestsContent() {
           let mechanicName = requestData.mechanicName || 'Unknown Mechanic';
           let customerName = requestData.customerName || 'Unknown Customer';
           
-          // Try to fetch mechanic details if we have mechanicId
-          if (requestData.mechanicId && !requestData.mechanicName) {
+          // Try to fetch mechanic details if we have mechanicId (always fetch to ensure we have the name)
+          if (requestData.mechanicId) {
             try {
               const mechanicRef = doc(db, 'users', requestData.mechanicId);
               const mechanicDoc = await getDoc(mechanicRef);
               if (mechanicDoc.exists()) {
-                mechanicName = mechanicDoc.data().displayName || mechanicDoc.data().email || 'Unknown Mechanic';
+                const fetchedName = mechanicDoc.data().displayName || mechanicDoc.data().email || 'Unknown Mechanic';
+                // Use fetched name if we don't have one stored, or if stored one is empty
+                if (!requestData.mechanicName || (typeof requestData.mechanicName === 'string' && requestData.mechanicName.trim() === '')) {
+                  mechanicName = fetchedName;
+                }
               }
             } catch (error) {
               console.error('Error fetching mechanic:', error);
             }
           }
           
-          // Try to fetch customer details if we have customerId
-          if (requestData.customerId && !requestData.customerName) {
+          // Try to fetch customer details if we have customerId (always fetch to ensure we have the name)
+          if (requestData.customerId) {
             try {
               const customerRef = doc(db, 'users', requestData.customerId);
               const customerDoc = await getDoc(customerRef);
               if (customerDoc.exists()) {
-                customerName = customerDoc.data().displayName || customerDoc.data().email || 'Unknown Customer';
+                const fetchedCustomerName = customerDoc.data().displayName || customerDoc.data().email || 'Unknown Customer';
+                // Use fetched name if we don't have one stored, or if stored one is empty
+                if (!requestData.customerName || (typeof requestData.customerName === 'string' && requestData.customerName.trim() === '')) {
+                  customerName = fetchedCustomerName;
+                }
               }
             } catch (error) {
               console.error('Error fetching customer:', error);
@@ -112,7 +129,9 @@ function AdminRequestsContent() {
         transaction.update(requestRef, {
           status: 'approved',
           approvedBy: user?.displayName || user?.email,
-          approvedAt: new Date().toISOString()
+          approvedAt: new Date().toISOString(),
+          laborCost: laborCost || 0,
+          serviceFee: laborCost || 0
         });
 
         // Deduct quantities from inventory
@@ -166,6 +185,13 @@ function AdminRequestsContent() {
         }
       );
       
+      // Track in request history
+      await trackRequestApproval(
+        requestId,
+        user.uid,
+        user.displayName || user.email
+      );
+      
       // Send notification to mechanic
       if (requestData?.mechanicId) {
         await notifyRequestStatusChange(requestId, requestData.mechanicId, 'approved');
@@ -179,7 +205,9 @@ function AdminRequestsContent() {
                 ...req, 
                 status: 'approved',
                 approvedBy: user?.displayName || user?.email,
-                approvedAt: new Date().toISOString()
+                approvedAt: new Date().toISOString(),
+                laborCost: laborCost || 0,
+                serviceFee: laborCost || 0
               }
             : req
         )
@@ -188,6 +216,7 @@ function AdminRequestsContent() {
       messageApi.success('Request approved successfully! Inventory has been updated.');
       setDetailsModalOpen(false);
       setSelectedRequest(null);
+      setLaborCost(0);
     } catch (error) {
       console.error('Error approving request:', error);
       if (error.message.includes('Insufficient inventory')) {
@@ -221,6 +250,14 @@ function AdminRequestsContent() {
           mechanicName: requestData.mechanicName || 'Unknown',
           status: 'rejected'
         },
+        requestData.adminNotes || 'No reason provided'
+      );
+      
+      // Track in request history
+      await trackRequestRejection(
+        requestId,
+        user.uid,
+        user.displayName || user.email,
         requestData.adminNotes || 'No reason provided'
       );
       
@@ -259,7 +296,157 @@ function AdminRequestsContent() {
 
   const handleRowClick = (request) => {
     setSelectedRequest(request);
+    setLaborCost(request.laborCost || request.serviceFee || 0);
     setDetailsModalOpen(true);
+  };
+
+  const handleShowHistory = (request, e) => {
+    if (e) e.stopPropagation();
+    setSelectedRequest(request);
+    setHistoryModalOpen(true);
+  };
+
+  const handleEditRequest = (request, e) => {
+    if (e) e.stopPropagation();
+    if (request.status !== 'pending') {
+      messageApi.warning('Only pending requests can be edited');
+      return;
+    }
+    setSelectedRequest(request);
+    setEditModalOpen(true);
+  };
+
+  const handleEditSuccess = () => {
+    fetchRequests();
+    setEditModalOpen(false);
+  };
+
+  const handleUndoSuccess = () => {
+    fetchRequests();
+  };
+
+  const handleRefund = async (reason) => {
+    if (!selectedRequest) return;
+    
+    setRefunding(true);
+    try {
+      const requestRef = doc(db, 'partRequests', selectedRequest.id);
+      const requestSnap = await getDoc(requestRef);
+      const requestData = requestSnap.data();
+      
+      // Use transaction to ensure inventory updates are atomic
+      await runTransaction(db, async (transaction) => {
+        // Update request status to refunded
+        transaction.update(requestRef, {
+          status: 'refunded',
+          refundedBy: user?.displayName || user?.email,
+          refundedAt: new Date().toISOString(),
+          refundReason: reason
+        });
+
+        // Add quantities back to inventory
+        if (requestData.parts && requestData.parts.length > 0) {
+          const inventoryRef = collection(db, 'inventory');
+          const inventorySnapshot = await getDocs(inventoryRef);
+          
+          // Create a map of inventory parts by name for faster lookup
+          const inventoryMap = new Map();
+          inventorySnapshot.docs.forEach(doc => {
+            const data = doc.data();
+            inventoryMap.set(data.name.toLowerCase(), { id: doc.id, ...data });
+          });
+
+          // Restore inventory for each part
+          for (const part of requestData.parts) {
+            const partName = (part.name || '').toLowerCase();
+            const refundedQty = part.quantity || 0;
+            
+            const inventoryPart = inventoryMap.get(partName);
+            
+            if (inventoryPart) {
+              const newQuantity = (inventoryPart.quantity || 0) + refundedQty;
+              
+              const partRef = doc(db, 'inventory', inventoryPart.id);
+              transaction.update(partRef, {
+                quantity: newQuantity,
+                updatedAt: new Date().toISOString()
+              });
+            } else {
+              console.warn(`Part "${part.name}" not found in inventory - skipping inventory restoration`);
+            }
+          }
+        }
+      });
+      
+      // Log the refund
+      await logHelpers.refundPartsRequest?.(
+        user.uid,
+        user.displayName || user.email,
+        user.role,
+        selectedRequest.id,
+        {
+          ...requestData,
+          mechanicName: requestData.mechanicName || 'Unknown',
+          status: 'refunded'
+        },
+        reason
+      );
+      
+      // Track in request history
+      await trackRequestRefund(
+        selectedRequest.id,
+        user.uid,
+        user.displayName || user.email,
+        reason
+      );
+      
+      // Send notification to mechanic
+      if (requestData?.mechanicId) {
+        await notifyRequestStatusChange(
+          selectedRequest.id, 
+          requestData.mechanicId, 
+          'refunded',
+          reason
+        );
+      }
+      
+      // Update the local state
+      setRequests(prevRequests => 
+        prevRequests.map(req => 
+          req.id === selectedRequest.id 
+            ? { 
+                ...req, 
+                status: 'refunded',
+                refundedBy: user?.displayName || user?.email,
+                refundedAt: new Date().toISOString(),
+                refundReason: reason
+              }
+            : req
+        )
+      );
+      
+      messageApi.success('Request refunded successfully! Inventory has been restored.');
+      setRefundModalOpen(false);
+      setDetailsModalOpen(false);
+      setSelectedRequest(null);
+    } catch (error) {
+      console.error('Error refunding request:', error);
+      messageApi.error('Failed to refund request');
+    } finally {
+      setRefunding(false);
+    }
+  };
+
+  const handleShowRefund = (request, e) => {
+    if (e) e.stopPropagation();
+    
+    if (request.status !== 'approved') {
+      messageApi.warning('Only approved requests can be refunded');
+      return;
+    }
+    
+    setSelectedRequest(request);
+    setRefundModalOpen(true);
   };
 
   const toggleMobileCard = (requestId) => {
@@ -295,6 +482,9 @@ function AdminRequestsContent() {
     } else if (activeTab === 'overtime') {
       // Approved Requests tab - only show approved
       matchesTab = request.status === 'approved';
+    } else if (activeTab === 'refunded') {
+      // Refunded Requests tab - only show refunded
+      matchesTab = request.status === 'refunded';
     }
     // When activeTab === 'overview', matchesTab stays true - shows ALL statuses
     
@@ -304,7 +494,8 @@ function AdminRequestsContent() {
   const getStatusCounts = () => ({
     all: requests.length,
     pending: requests.filter(r => r.status === 'pending').length,
-    approved: requests.filter(r => r.status === 'approved').length
+    approved: requests.filter(r => r.status === 'approved').length,
+    refunded: requests.filter(r => r.status === 'refunded').length
   });
 
   const counts = getStatusCounts();
@@ -349,6 +540,12 @@ function AdminRequestsContent() {
               >
                 Approved Requests
               </button>
+              <button 
+                className={`tab ${activeTab === 'refunded' ? 'active' : ''}`}
+                onClick={() => setActiveTab('refunded')}
+              >
+                Refunded Requests
+              </button>
             </div>
 
             {/* Actions Bar */}
@@ -374,12 +571,13 @@ function AdminRequestsContent() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Mechanic</th>
+                  <th>Mechanic Head</th>
                   <th>Customer</th>
                   <th>Vehicle</th>
                   <th>Parts Count</th>
                   <th>Request Date</th>
                   <th>Status</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -430,11 +628,42 @@ function AdminRequestsContent() {
                           )}
                         </div>
                       </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: '4px' }}>
+                          <Button
+                            type="text"
+                            size="small"
+                            icon={<HistoryOutlined />}
+                            onClick={(e) => handleShowHistory(request, e)}
+                            title="View history"
+                          />
+                          {request.status === 'pending' && (
+                            <Button
+                              type="text"
+                              size="small"
+                              icon={<EditOutlined />}
+                              onClick={(e) => handleEditRequest(request, e)}
+                              title="Edit request"
+                            />
+                          )}
+                          {request.status === 'approved' && (
+                            <Button
+                              type="text"
+                              size="small"
+                              danger
+                              onClick={(e) => handleShowRefund(request, e)}
+                              title="Refund request"
+                            >
+                              Refund
+                            </Button>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="6" style={{ textAlign: 'center', padding: '3rem', color: '#6B7280' }}>
+                    <td colSpan="7" style={{ textAlign: 'center', padding: '3rem', color: '#6B7280' }}>
                       {loading ? 'Loading requests...' : searchTerm ? 'No requests match your search' : requests.length === 0 ? 'No parts requests found in database' : 'No requests found'}
                     </td>
                   </tr>
@@ -555,6 +784,17 @@ function AdminRequestsContent() {
                                   Reject
                                 </button>
                               </>
+                            )}
+                            {request.status === 'approved' && (
+                              <button 
+                                className="requests-mobile-reject"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleShowRefund(request, e);
+                                }}
+                              >
+                                Refund
+                              </button>
                             )}
                           </div>
                         </div>
@@ -705,7 +945,49 @@ function AdminRequestsContent() {
 
       {/* Request Details Modal */}
       <Modal
-        title="Request Details"
+        title={
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingRight: '40px' }}>
+            <span>Request Details</span>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <Button
+                size="small"
+                icon={<HistoryOutlined />}
+                onClick={() => {
+                  setDetailsModalOpen(false);
+                  setHistoryModalOpen(true);
+                }}
+                style={{ background: '#FFC300', borderColor: '#FFC300', color: '#000' }}
+              >
+                History
+              </Button>
+              {selectedRequest?.status === 'pending' && (
+                <Button
+                  size="small"
+                  icon={<EditOutlined />}
+                  onClick={() => {
+                    setDetailsModalOpen(false);
+                    setEditModalOpen(true);
+                  }}
+                  style={{ background: '#FFC300', borderColor: '#FFC300', color: '#000' }}
+                >
+                  Edit
+                </Button>
+              )}
+              {selectedRequest?.status === 'approved' && (
+                <Button
+                  size="small"
+                  danger
+                  onClick={() => {
+                    setDetailsModalOpen(false);
+                    setRefundModalOpen(true);
+                  }}
+                >
+                  Refund
+                </Button>
+              )}
+            </div>
+          </div>
+        }
         open={detailsModalOpen}
         onCancel={() => {
           setDetailsModalOpen(false);
@@ -723,11 +1005,19 @@ function AdminRequestsContent() {
               </h3>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
                 <div>
-                  <p style={{ fontSize: '0.875rem', color: '#6B7280', marginBottom: '0.25rem' }}>Mechanic</p>
+                  <p style={{ fontSize: '0.875rem', color: '#6B7280', marginBottom: '0.25rem' }}>Mechanic Head</p>
                   <p style={{ fontSize: '1rem', fontWeight: 600, color: '#111827', margin: 0 }}>
                     {selectedRequest.mechanicName || 'Unknown Mechanic'}
                   </p>
                 </div>
+                {selectedRequest.mechanicNames && selectedRequest.mechanicNames.length > 0 && (
+                  <div>
+                    <p style={{ fontSize: '0.875rem', color: '#6B7280', marginBottom: '0.25rem' }}>Other Mechanics</p>
+                    <p style={{ fontSize: '1rem', fontWeight: 600, color: '#111827', margin: 0 }}>
+                      {selectedRequest.mechanicNames.join(', ')}
+                    </p>
+                  </div>
+                )}
                 <div>
                   <p style={{ fontSize: '0.875rem', color: '#6B7280', marginBottom: '0.25rem' }}>Customer</p>
                   <p style={{ fontSize: '1rem', fontWeight: 600, color: '#111827', margin: 0 }}>
@@ -843,12 +1133,52 @@ function AdminRequestsContent() {
                     <tfoot style={{ background: '#F9FAFB', borderTop: '2px solid #E5E7EB' }}>
                       <tr>
                         <td colSpan="3" style={{ padding: '0.75rem', fontSize: '0.875rem', fontWeight: 600, color: '#111827' }}>
-                          Total Amount
+                          Parts Total
                         </td>
-                        <td style={{ padding: '0.75rem', textAlign: 'right', fontSize: '1rem', fontWeight: 700, color: '#FBBF24' }}>
+                        <td style={{ padding: '0.75rem', textAlign: 'right', fontSize: '1rem', fontWeight: 700, color: '#111827' }}>
                           ₱{selectedRequest.parts.reduce((sum, part) => sum + ((part.price || 0) * (part.quantity || 0)), 0).toLocaleString()}
                         </td>
                       </tr>
+                      {(selectedRequest.status === 'pending' || selectedRequest.laborCost > 0 || selectedRequest.serviceFee > 0) && (
+                        <tr>
+                          <td colSpan="3" style={{ padding: '0.75rem', fontSize: '0.875rem', fontWeight: 600, color: '#111827' }}>
+                            Service Fee / Labor Cost
+                          </td>
+                          <td style={{ padding: '0.75rem', textAlign: 'right', fontSize: '1rem', fontWeight: 700, color: '#111827' }}>
+                            {selectedRequest.status === 'pending' ? (
+                              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                                <Input
+                                  type="number"
+                                  min={0}
+                                  step={0.01}
+                                  value={laborCost || ''}
+                                  onChange={(e) => setLaborCost(parseFloat(e.target.value) || 0)}
+                                  placeholder="Enter labor cost"
+                                  addonBefore="₱"
+                                  size="large"
+                                  style={{ 
+                                    width: '220px',
+                                    textAlign: 'right'
+                                  }}
+                                  inputMode="decimal"
+                                />
+                              </div>
+                            ) : (
+                              `₱${(selectedRequest.laborCost || selectedRequest.serviceFee || 0).toLocaleString()}`
+                            )}
+                          </td>
+                        </tr>
+                      )}
+                      {(selectedRequest.status !== 'pending' || laborCost > 0) && (
+                        <tr style={{ borderTop: '2px solid #FBBF24' }}>
+                          <td colSpan="3" style={{ padding: '0.75rem', fontSize: '1rem', fontWeight: 700, color: '#111827' }}>
+                            Grand Total
+                          </td>
+                          <td style={{ padding: '0.75rem', textAlign: 'right', fontSize: '1.25rem', fontWeight: 700, color: '#FBBF24' }}>
+                            ₱{(selectedRequest.parts.reduce((sum, part) => sum + ((part.price || 0) * (part.quantity || 0)), 0) + (selectedRequest.status === 'pending' ? laborCost : (selectedRequest.laborCost || selectedRequest.serviceFee || 0))).toLocaleString()}
+                          </td>
+                        </tr>
+                      )}
                     </tfoot>
                   </table>
                 </div>
@@ -936,10 +1266,55 @@ function AdminRequestsContent() {
                   </Button>
                 </>
               )}
+              {selectedRequest.status === 'approved' && (
+                <Button 
+                  danger
+                  size="large"
+                  onClick={() => {
+                    setDetailsModalOpen(false);
+                    setRefundModalOpen(true);
+                  }}
+                >
+                  Refund Request
+                </Button>
+              )}
             </div>
           </div>
         )}
       </Modal>
+
+      <RequestHistoryModal
+        open={historyModalOpen}
+        onClose={() => {
+          setHistoryModalOpen(false);
+          setSelectedRequest(null);
+        }}
+        requestId={selectedRequest?.id}
+        currentStatus={selectedRequest?.status}
+        onUndoSuccess={handleUndoSuccess}
+      />
+
+      <AdminEditRequestModal
+        open={editModalOpen}
+        onClose={() => {
+          setEditModalOpen(false);
+          setSelectedRequest(null);
+        }}
+        request={selectedRequest}
+        onSuccess={handleEditSuccess}
+        user={user}
+      />
+
+      <RefundRequestModal
+        open={refundModalOpen}
+        onClose={() => {
+          setRefundModalOpen(false);
+          setSelectedRequest(null);
+        }}
+        request={selectedRequest}
+        onConfirm={handleRefund}
+        loading={refunding}
+      />
 
       <ProfileModal open={profileOpen} onClose={() => setProfileOpen(false)} user={user} />
     </div>

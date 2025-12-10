@@ -69,6 +69,8 @@ export default function EditUserModal({ user, onSubmit, onSave, onClose, open })
               postalCode: values.postalCode || "",
               phoneNumber: values.phoneNumber || "",
               mobileNumber: values.phoneNumber || "",
+              email: values.email || "",
+              googleEmail: values.email || "",
               updatedAt: new Date().toISOString()
             });
             
@@ -232,6 +234,22 @@ export default function EditUserModal({ user, onSubmit, onSave, onClose, open })
         >
           <Input placeholder="Enter middle name" size="large" />
         </Form.Item>
+
+        {user && (
+          <Form.Item
+            label="Gmail (optional)"
+            name="email"
+            rules={[
+              { type: 'email', message: 'Please enter a valid email' }
+            ]}
+          >
+            <Input 
+              prefix={<MailOutlined />}
+              placeholder="Enter Gmail address"
+              size="large"
+            />
+          </Form.Item>
+        )}
 
         {/* Address Section */}
         <div style={{ marginTop: '20px', marginBottom: '12px' }}>

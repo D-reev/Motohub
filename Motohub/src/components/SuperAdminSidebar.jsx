@@ -18,7 +18,8 @@ import {
   Tag,
   Settings,
   Car,
-  Wrench
+  Wrench,
+  BarChart3
 } from 'lucide-react';
 import logo from '../assets/images/logo.jpeg';
 import './Sidebar.css';
@@ -219,6 +220,15 @@ export default function SuperAdminSidebar() {
           onClick={() => navigate('/admindashboard')}
         />
 
+        {/* Decision Support - Moved here */}
+        <NavItem
+          icon={BarChart3}
+          label="Decision Support"
+          active={isPathActive('/decisionsupport')}
+          sidebarOpen={sidebarOpen}
+          onClick={() => navigate('/decisionsupport')}
+        />
+
         {/* Activity Logs */}
         <NavItem 
           icon={FileText} 
@@ -295,6 +305,12 @@ export default function SuperAdminSidebar() {
           onToggle={() => toggleSection('mechanicPages')}
           color="orange"
         >
+          <ChildNavItem
+            label="Analytics Dashboard"
+            active={isPathActive('/mechanicheaddashboard')}
+            sidebarOpen={sidebarOpen}
+            onClick={() => navigate('/mechanicheaddashboard')}
+          />
           <ChildNavItem
             label="Customer Management"
             active={isMechanicDashboardActive()}

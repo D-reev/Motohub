@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Modal, Form, Input, Button, message, Alert } from 'antd';
-import { UserOutlined, LockOutlined, ExclamationCircleOutlined, PhoneOutlined, HomeOutlined, MailOutlined } from '@ant-design/icons';
+import { Modal, Form, Input, Button, message, Alert, Upload } from 'antd';
+import { UserOutlined, LockOutlined, ExclamationCircleOutlined, PhoneOutlined, HomeOutlined, MailOutlined, UploadOutlined } from '@ant-design/icons';
 import './Modal.css';
 import { registerWithUsername } from '../../utils/auth';
 import TermsOfServiceModal from './TermsOfServiceModal';
@@ -10,8 +10,17 @@ export default function RegisterModal({ open, onClose, onSuccess, onSwitchToLogi
   const [isLoading, setIsLoading] = useState(false);
   const [showTOS, setShowTOS] = useState(false);
   const [pendingRegistration, setPendingRegistration] = useState(null);
+  const [driversLicenseFile, setDriversLicenseFile] = useState(null);
+  const [fileList, setFileList] = useState([]);
+  const [errorAlert, setErrorAlert] = useState(null);
 
   const handleFormSubmit = async (values) => {
+    // Validate driver's license upload
+    if (!driversLicenseFile) {
+      message.error('Please upload your driver\'s license');
+      return;
+    }
+
     // Store the registration data and show TOS modal
     const registrationData = {
       firstName: values.firstName.trim(),
@@ -24,7 +33,8 @@ export default function RegisterModal({ open, onClose, onSuccess, onSwitchToLogi
       city: values.city?.trim() || '',
       postalCode: values.postalCode?.trim() || '',
       phoneNumber: values.phoneNumber?.trim() || '',
-      googleEmail: values.googleEmail?.trim() || ''
+      googleEmail: values.googleEmail?.trim() || '',
+      driversLicenseFile: driversLicenseFile
     };
     console.log('Registration data prepared:', registrationData);
     setPendingRegistration(registrationData);
@@ -40,26 +50,56 @@ export default function RegisterModal({ open, onClose, onSuccess, onSwitchToLogi
     console.log('TOS accepted, starting registration...');
     setIsLoading(true);
     try {
-      const user = await registerWithUsername(pendingRegistration);
-      console.log('Registration successful:', user);
+      const result = await registerWithUsername(pendingRegistration);
+      console.log('Registration successful:', result);
 
       // Close modals and reset state
       form.resetFields();
       setPendingRegistration(null);
       setShowTOS(false);
+      setDriversLicenseFile(null);
+      setFileList([]);
+      setIsLoading(false);
       
-      message.success('Registration successful! Redirecting...', 1.5);
+      // Show success message with verification info
+      Modal.success({
+        title: 'Registration Successful!',
+        content: (
+          <div>
+            <p style={{ marginBottom: '12px' }}>
+              Your account has been created successfully and is pending verification.
+            </p>
+            <div style={{ padding: '12px', background: '#fff7e6', borderRadius: '8px' }}>
+              <p style={{ margin: 0, fontWeight: 600 }}>Next Steps:</p>
+              <ul style={{ margin: '8px 0 0 0', paddingLeft: '20px' }}>
+                <li>An administrator will review your driver's license</li>
+                <li>You will receive verification within 24-48 hours</li>
+                <li>Once approved, you can log in to your account</li>
+                <li>You may now close this dialog</li>
+              </ul>
+            </div>
+          </div>
+        ),
+        okText: 'Close',
+        centered: true,
+        okButtonProps: {
+          style: {
+            background: 'linear-gradient(135deg, #FFC300, #FFD54F)',
+            borderColor: '#FFC300',
+            color: '#000',
+            fontWeight: 600
+          }
+        },
+        onOk: () => {
+          // Just close the registration modal, don't call onSuccess
+          if (onClose) onClose();
+        }
+      });
       
-      // Call onSuccess callback
-      if (typeof onSuccess === 'function') onSuccess(user);
-      
-      // Close the modal
-      onClose();
-      
-      // The Login page's useEffect will handle the redirect once auth state updates
     } catch (err) {
       console.error('Registration error:', err);
       setShowTOS(false);
+      setIsLoading(false);
       
       if (typeof onError === 'function') onError(err);
       
@@ -91,6 +131,9 @@ export default function RegisterModal({ open, onClose, onSuccess, onSwitchToLogi
       } else if (err?.message) {
         errorMessage = err.message;
       }
+      
+      // Set error alert
+      setErrorAlert({ message: errorMessage, tips });
       
       // Show error in a modal
       Modal.error({
@@ -142,6 +185,9 @@ export default function RegisterModal({ open, onClose, onSuccess, onSwitchToLogi
     form.resetFields();
     setPendingRegistration(null);
     setShowTOS(false);
+    setDriversLicenseFile(null);
+    setFileList([]);
+    setErrorAlert(null);
     onClose();
   };
 
@@ -210,6 +256,26 @@ export default function RegisterModal({ open, onClose, onSuccess, onSwitchToLogi
           border-color: #FFD54F !important;
         }
       `}</style>
+
+      {errorAlert && (
+        <Alert
+          message={errorAlert.message}
+          description={
+            errorAlert.tips && errorAlert.tips.length > 0 ? (
+              <ul style={{ margin: '8px 0 0 0', paddingLeft: '20px' }}>
+                {errorAlert.tips.map((tip, index) => (
+                  <li key={index}>{tip}</li>
+                ))}
+              </ul>
+            ) : null
+          }
+          type="error"
+          showIcon
+          closable
+          onClose={() => setErrorAlert(null)}
+          style={{ marginBottom: '16px' }}
+        />
+      )}
 
       <Form
         form={form}
@@ -372,10 +438,70 @@ export default function RegisterModal({ open, onClose, onSuccess, onSwitchToLogi
           />
         </Form.Item>
 
+        {/* Driver's License Upload */}
+        <div style={{ marginTop: '20px', marginBottom: '12px' }}>
+          <h4 style={{ margin: '0 0 12px 0', fontSize: '14px', fontWeight: 600, color: '#333' }}>
+            Verification Document
+          </h4>
+        </div>
+
+        <Form.Item
+          label="Driver's License"
+          required
+          extra="Upload a clear photo of your driver's license (front side). Accepted formats: JPG, PNG. Max size: 5MB"
+        >
+          <Upload
+            listType="picture-card"
+            fileList={fileList}
+            beforeUpload={(file) => {
+              // Validate file type
+              const isImage = file.type === 'image/jpeg' || file.type === 'image/png' || file.type === 'image/jpg';
+              if (!isImage) {
+                message.error('You can only upload JPG/PNG files!');
+                return Upload.LIST_IGNORE;
+              }
+              
+              // Validate file size (5MB)
+              const isLt5M = file.size / 1024 / 1024 < 5;
+              if (!isLt5M) {
+                message.error('Image must be smaller than 5MB!');
+                return Upload.LIST_IGNORE;
+              }
+
+              // Store the file
+              setDriversLicenseFile(file);
+              setFileList([file]);
+              
+              // Prevent auto upload
+              return false;
+            }}
+            onRemove={() => {
+              setDriversLicenseFile(null);
+              setFileList([]);
+            }}
+            maxCount={1}
+          >
+            {fileList.length === 0 && (
+              <div>
+                <UploadOutlined style={{ fontSize: '24px', color: '#FFC300' }} />
+                <div style={{ marginTop: 8 }}>Upload License</div>
+              </div>
+            )}
+          </Upload>
+        </Form.Item>
+
         <Alert
           message="Important: Gmail Account"
           description="If you don't provide a Gmail address, password recovery via 'Forgot Password' will not be available. You can add it later in your profile settings."
           type="warning"
+          showIcon
+          style={{ marginBottom: '20px' }}
+        />
+
+        <Alert
+          message="Account Verification Required"
+          description="Your account will be pending verification by an administrator. You will be able to log in once your driver's license has been verified and approved."
+          type="info"
           showIcon
           style={{ marginBottom: '20px' }}
         />

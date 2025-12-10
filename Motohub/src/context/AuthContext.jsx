@@ -48,6 +48,7 @@ export const AuthProvider = ({ children }) => {
             role: userProfile?.role || 'user',
             profileCompleted: userProfile?.profileCompleted !== false, // Default to true for existing users
             isNewUser: userProfile?.isNewUser || false,
+            status: userProfile?.status || 'active', // Include status in user object
             ...userProfile
           });
         } else {

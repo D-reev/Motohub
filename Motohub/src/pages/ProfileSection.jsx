@@ -10,7 +10,7 @@ import NavigationBar from '../components/NavigationBar';
 import ForgotPasswordModal from '../components/modals/ForgotPasswordModal';
 import '../css/ProfileSection.css';
 import Loading from '../components/Loading';
-import { getAuth, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth';
+import { getAuth, EmailAuthProvider, reauthenticateWithCredential, updatePassword, updateProfile as updateFirebaseProfile } from 'firebase/auth';
 import { useNavigate } from 'react-router-dom';
 
 export default function ProfileSection() {
@@ -120,20 +120,13 @@ export default function ProfileSection() {
             return;
           }
           
+          // Only update the local state, don't save yet
           setPhotoURL(base64String);
-
-          if (user?.uid) {
-            await updateUserProfile(user.uid, { photoURL: base64String });
-            messageApi.success('Profile photo updated successfully! Refreshing...', 1.5);
-            
-            // Reload page to refresh AuthContext with new photo
-            setTimeout(() => {
-              window.location.reload();
-            }, 1500);
-          }
+          messageApi.info('Photo selected. Click Save to apply changes.');
+          setUploadingPhoto(false);
         } catch (err) {
           console.error('Error processing photo upload:', err);
-          messageApi.error('Failed to upload photo');
+          messageApi.error('Failed to read photo');
           setUploadingPhoto(false);
         }
       };
@@ -267,21 +260,36 @@ export default function ProfileSection() {
         googleEmail: profile.googleEmail || null,
         updatedAt: new Date().toISOString()
       };
+      
+      // Add photoURL to updates if it changed
+      if (photoURL !== originalPhotoURL) {
+        updates.photoURL = photoURL;
+      }
+      
       await updateUserProfile(user.uid, updates);
       
       // Mark profile as completed if all required fields are filled
       const wasIncomplete = !user.profileCompleted;
+      const photoChanged = photoURL !== originalPhotoURL;
+      
       if (profile.address?.trim() && profile.phoneNumber?.trim()) {
         await markProfileCompleted(user.uid);
         
-        // If profile was just completed, reload the page to update the auth context
-        if (wasIncomplete) {
-          messageApi.success('Profile completed successfully! Reloading...', 1.5);
+        // If profile was just completed OR photo changed, reload the page to update the auth context
+        if (wasIncomplete || photoChanged) {
+          messageApi.success(photoChanged ? 'Profile updated successfully! Reloading...' : 'Profile completed successfully! Reloading...', 1.5);
           setTimeout(() => {
             window.location.reload();
           }, 1500);
           return;
         }
+      } else if (photoChanged) {
+        // If only photo changed but profile not complete yet
+        messageApi.success('Profile updated successfully! Reloading...', 1.5);
+        setTimeout(() => {
+          window.location.reload();
+        }, 1500);
+        return;
       }
       
       messageApi.success('Profile saved successfully!');
@@ -527,13 +535,20 @@ export default function ProfileSection() {
                 </div>
 
                 <div className="form-group-modern">
-                  <label>Email</label>
+                  <label>Email {!profile.googleEmail && !originalProfile?.googleEmail && '(Optional)'}</label>
                   <input
                     type="email"
-                    value={profile.googleEmail || user?.email}
-                    disabled={true}
-                    className="disabled-input"
+                    value={profile.googleEmail || user?.email || ''}
+                    onChange={handleChange('googleEmail')}
+                    disabled={!editMode || (!!(originalProfile?.googleEmail) && user?.role !== 'admin' && user?.role !== 'superadmin')}
+                    className={!editMode || (originalProfile?.googleEmail && user?.role !== 'admin' && user?.role !== 'superadmin') ? "disabled-input" : ""}
+                    placeholder={!originalProfile?.googleEmail ? "Enter your email (optional)" : ""}
                   />
+                  {originalProfile?.googleEmail && user?.role !== 'admin' && user?.role !== 'superadmin' && (
+                    <small style={{ color: '#6B7280', fontSize: '0.75rem', marginTop: '4px', display: 'block' }}>
+                      Email cannot be changed after registration
+                    </small>
+                  )}
                 </div>
 
                 <div className="form-group-modern">
