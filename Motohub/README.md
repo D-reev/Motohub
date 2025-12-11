@@ -1,77 +1,53 @@
-# 🚗 MotoHub - Automotive Service Management System
+# MotoHub <img src="https://img.shields.io/badge/version-1.0.0-blue" alt="version 1.0.0">
 
-A comprehensive web-based automotive service management platform built with React and Firebase, designed to streamline operations for auto repair shops, mechanics, and vehicle owners.
+MotoHub is a **Progressive Web Application (PWA)** developed to support automotive service management operations for auto repair shops, mechanics, and vehicle owners.
 
-![React](https://img.shields.io/badge/React-19.1.0-blue.svg)
-![Firebase](https://img.shields.io/badge/Firebase-12.0.0-orange.svg)
-![Vite](https://img.shields.io/badge/Vite-7.0.4-purple.svg)
-![License](https://img.shields.io/badge/License-MIT-green.svg)
+It provides a **confidential**, **accessible**, and **community-driven** digital platform where customers, mechanics, and administrators can engage, report, and act efficiently.
 
-## 📋 Table of Contents
+<div align="center">
+  <img src="src/assets/images/logo.jpeg" alt="MotoHub Logo" width="200"/>
+</div>
 
-- [Overview](#overview)
-- [Features](#features)
-- [Tech Stack](#tech-stack)
-- [Getting Started](#getting-started)
-- [Project Structure](#project-structure)
-- [User Roles](#user-roles)
-- [Screenshots](#screenshots)
-- [Contributing](#contributing)
+## Key Features
 
-## 🎯 Overview
+• **Service Management** – Instantly create and track service reports for customer vehicles. This feature ensures that mechanics can efficiently document work performed, parts used, and recommendations for vehicle maintenance.
 
-MotoHub is a modern, full-featured automotive service management system that connects vehicle owners with mechanics and administrators. The platform provides role-based access control, real-time updates, and comprehensive vehicle service tracking capabilities.
+• **Parts Request System** – Submit and manage parts inventory requests directly from service reports. The system provides step-by-step approval workflow, answers common questions, and connects mechanics to the right resources without compromising efficiency.
 
-## ✨ Features
+• **Analytics Dashboard** – Access comprehensive analytics and insights on service operations. View statistics on completed services, pending requests, mechanic performance, and inventory levels to make data-driven decisions.
 
-### For Customers (Vehicle Owners)
-- 🚙 **Vehicle Management** - Add, edit, and track multiple vehicles
-- 📅 **Service History** - Complete service record tracking with downloadable reports
-- 🔧 **Service Requests** - Submit and track repair/maintenance requests
-- 📊 **Dashboard** - Overview of all vehicles and service statuses
-- 📱 **Responsive Design** - Works seamlessly on desktop, tablet, and mobile
+• **Decision Support System (DSS)** – View analytics and insights on reported cases. Helps administrators monitor trends, identify high-demand parts, and make data-driven decisions for inventory management and service improvements.
 
-### For Mechanics
-- 🛠️ **Service Management** - View and manage assigned service tasks
-- 📦 **Parts Requests** - Request parts inventory for repairs
-- 📋 **Service Reports** - Create detailed service reports for customers
-- 🔔 **Notifications** - Real-time updates on request approvals
-- 🎨 **Custom Theme** - Yellow/black branded interface
-
-### For Administrators
-- 👥 **User Management** - Manage customers, mechanics, and admin accounts
-- 📊 **Analytics Dashboard** - View system-wide statistics and metrics with real-time percentage tracking
-- 🏷️ **Inventory Management** - Track and manage parts inventory
-- ✅ **Request Approval** - Approve or reject parts and service requests
-- 📝 **Activity Logs** - Comprehensive audit trail of all system activities
-- 🔍 **Advanced Search & Filters** - Quickly find and manage data
-- ⭐ **Mechanic Performance** - View mechanic ratings and service completion statistics
-- 📈 **Growth Tracking** - Month-over-month comparison for all key metrics
-
-## 🛠️ Tech Stack
+## Technologies Used
 
 ### Frontend
-- **React 19.1.0** - Modern UI library
-- **Vite** - Lightning-fast build tool
-- **React Router DOM** - Client-side routing
-- **Ant Design (antd)** - Enterprise-grade UI components
-- **Lucide React** - Beautiful icon library
-- **Tailwind CSS** - Utility-first CSS framework
+
+**Language:** JavaScript / TypeScript  
+**Framework:** React – Core library for building user interfaces  
+**UI:**
+
+- **Ant Design (antd)** – Enterprise-grade UI component library providing modals, forms, tables, and charts
+- **Lucide React** – Beautiful icon library for consistent visual design
+- **Tailwind CSS** – Utility-first CSS framework for rapid UI development
 
 ### Backend & Services
-- **Firebase Authentication** - Secure user authentication with Google OAuth
-- **Cloud Firestore** - NoSQL real-time database
-- **Firebase Hosting** - Fast and secure hosting
+
+- **Firebase Authentication** – Secure user authentication with email/password and Google OAuth
+- **Cloud Firestore** – NoSQL real-time database for storing user data, service reports, and inventory
+- **Firebase Hosting** – Fast and secure hosting for production deployment
 
 ### Additional Libraries
-- **jsPDF & jsPDF-AutoTable** - PDF generation for reports
-- **Day.js** - Date manipulation and formatting
-- **Ant Design Charts** - Data visualization
-- **Vite PWA Plugin** - Progressive Web App capabilities
 
-## 🚀 Getting Started
+- **jsPDF & jsPDF-AutoTable** – PDF generation for downloadable service reports
+- **Day.js** – Date manipulation and formatting for timestamps
+- **Recharts** – Data visualization and charting library
+- **React Slick** – Carousel component for promotions
+- **Vite PWA Plugin** – Progressive Web App capabilities with offline support
+
+## Getting Started
 
 ### Prerequisites
+
 - Node.js (v16 or higher)
 - npm or yarn
 - Firebase account
@@ -80,8 +56,8 @@ MotoHub is a modern, full-featured automotive service management system that con
 
 1. **Clone the repository**
    ```bash
-   git clone https://github.com/D-reev/Capstone-Project.git
-   cd Capstone-Project/Motohub
+   git clone https://github.com/D-reev/Motohub.git
+   cd Motohub
    ```
 
 2. **Install dependencies**
@@ -117,130 +93,54 @@ MotoHub is a modern, full-featured automotive service management system that con
    npm run build
    ```
 
-## 📁 Project Structure
+## User Roles
 
-```
-Motohub/
-├── src/
-│   ├── assets/          # Images and static assets
-│   ├── components/      # Reusable React components
-│   │   ├── modals/      # Modal dialogs
-│   │   ├── AdminSidebar.jsx
-│   │   ├── MechanicSidebar.jsx
-│   │   ├── UserSidebar.jsx
-│   │   └── TopBar.jsx
-│   ├── config/          # Firebase configuration
-│   ├── context/         # React Context (Auth)
-│   ├── css/             # Component styles
-│   ├── hooks/           # Custom React hooks
-│   ├── pages/           # Main page components
-│   │   ├── AdminDashboard.jsx
-│   │   ├── AdminRequests.jsx
-│   │   ├── Inventory.jsx
-│   │   ├── MechanicDashboard.jsx
-│   │   ├── UserDashboard.jsx
-│   │   └── UserManagement.jsx
-│   ├── utils/           # Utility functions
-│   ├── App.jsx          # Main app component
-│   └── main.jsx         # Entry point
-├── public/              # Public assets
-├── package.json
-└── vite.config.js
-```
+### Customers
+- Add and manage multiple vehicles
+- View complete service history with downloadable PDF reports
+- Track service requests and their status
+- Rate completed services
+- Access statistics on total services availed
 
-## 👤 User Roles
+### Mechanic Heads
+- Create and submit service reports
+- Request parts from inventory
+- View daily work metrics and performance analytics
+- Track most-used parts and task completion speed
+- Manage assigned customer vehicles
 
-### Customer
-- Access to personal dashboard
-- Vehicle and service management
-- Request services and view history
+### Administrators
+- Approve or reject parts requests with labor cost input
+- Monitor system-wide analytics and growth metrics
+- Manage users (customers, mechanics, admins)
+- Track inventory levels with low stock alerts
+- View comprehensive activity logs
+- Access Decision Support System for data-driven insights
+- Evaluate mechanic and superadmin performance
 
-### Mechanic
-- Service task management
-- Parts request submission
-- Service report creation
+## Key Capabilities
 
-### Admin
-- Full system access
-- User and inventory management
-- System analytics and logs
-- Request approval workflow
+### Service Tracking
+- Complete service lifecycle management from request to completion
+- Date received and date released tracking for each vehicle
+- Service status monitoring (pending, in-progress, completed)
+- Delay reason documentation for pending tasks
 
-## 🎨 Key Components
+### Analytics & Reporting
+- Services & Parts Requests Trend charts (Today/Week/Month filters)
+- Mechanic and Superadmin performance metrics
+- Customer growth tracking with month-over-month comparison
+- Inventory optimization suggestions
+- Frequently used materials and profitable services analysis
 
-### Dashboard Analytics & Metrics
-
-The Admin Dashboard provides comprehensive real-time analytics with intelligent percentage tracking:
-
-#### **Percentage Change Calculation**
-- **30-Day Rolling Comparison** - Compares current month (last 30 days) vs previous month (days 31-60)
-- **Real-Time Growth Metrics** - Automatically calculates month-over-month growth for:
-  - **Total Services** - Service completions from customer vehicles
-  - **Total Revenue** - Revenue from completed/approved part requests
-  - **Inventory Parts** - New parts added to inventory
-  - **Total Customers** - New user registrations (role: 'user')
-
-#### **How Percentages Work**
-```javascript
-// Example: Services Growth Calculation
-This Month (Last 30 days): 15 services
-Last Month (Days 31-60): 10 services
-Growth: ((15 - 10) / 10 * 100) = +50% ↑
-
-// When no previous data exists:
-This Month: 5 services
-Last Month: 0 services
-Growth: 0% (fallback when comparison impossible)
-```
-
-#### **Dashboard Features**
-- 📊 **Real-time Statistics** - Live data from Firestore collections
-- 📈 **Visual Charts** - Service trends, revenue graphs, category breakdowns
-- 🔴 **Low Stock Alerts** - Automated inventory warnings
-- ⭐ **Mechanic Ratings** - Star ratings (1-5) with total review counts
-- 📦 **Recent Requests** - Latest part requests with status tracking
-- 🏆 **Top Performers** - Mechanics ranked by rating and service count
-
-#### **Data Sources**
-- **Services**: `users/{userId}/cars/{carId}/serviceHistory`
-- **Customers**: `users` collection (filtered by role)
-- **Revenue**: `partRequests` (completed/approved status)
-- **Parts**: `inventory` collection
-- **Ratings**: `mechanicRatings/{mechanicId}` with averageRating, totalRatings
-
-### Authentication
-- Protected routes based on user roles
-- Firebase Authentication with email/password and Google OAuth
-- Automatic role-based dashboard routing
-
-### Modals
-- Add/Edit Car Modal
-- Service History Modal
-- Parts Request Modal
-- Service Report Modal
-- User Management Modals
-- Profile Management
-
-### Features Implementation
-- **Real-time Updates** - Firestore listeners for live data
-- **PDF Export** - Generate service reports and invoices
-- **Search & Filter** - Advanced filtering across all data tables
-- **Responsive Design** - Mobile-first approach with breakpoints
-- **Theme Consistency** - Role-based color schemes (Yellow for mechanics, Blue for admin)
-- **Star Rating System** - 5-star service ratings that aggregate to mechanic profiles
-- **Analytics Engine** - Automated calculation of growth metrics and trends
-- **Low Stock Monitoring** - Real-time inventory alerts with critical thresholds
-
-## 🔐 Security
-
+### Security
 - Firebase Authentication for secure user access
 - Role-based access control (RBAC)
-- Protected API routes
-- Firestore security rules (including mechanicRatings collection permissions)
-- Environment variable protection
-- Customer can create/update ratings, admins can read all, mechanics can read own ratings
+- Protected routes and API endpoints
+- Firestore security rules
+- Environment variable protection for sensitive credentials
 
-## 📱 Progressive Web App
+## Progressive Web App
 
 MotoHub includes PWA capabilities:
 - Offline functionality
@@ -248,20 +148,13 @@ MotoHub includes PWA capabilities:
 - Service worker caching
 - Fast load times
 
-## 👨‍💻 Authors
+## Authors
 
 - **D-reev** - [GitHub Profile](https://github.com/D-reev)
 
-## 🙏 Acknowledgments
+## Support
 
-- React and Vite teams for excellent development tools
-- Firebase for backend infrastructure
-- Ant Design for UI components
-- Lucide for beautiful icons
-
-## 📞 Support
-
-For support, hed-aabellera@smu.edu.ph or open an issue in the GitHub repository.
+For support, contact hed-aabellera@smu.edu.ph or open an issue in the GitHub repository.
 
 ---
 
