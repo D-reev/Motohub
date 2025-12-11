@@ -5,7 +5,6 @@ A comprehensive web-based automotive service management platform built with Reac
 ![React](https://img.shields.io/badge/React-19.1.0-blue.svg)
 ![Firebase](https://img.shields.io/badge/Firebase-12.0.0-orange.svg)
 ![Vite](https://img.shields.io/badge/Vite-7.0.4-purple.svg)
-![License](https://img.shields.io/badge/License-MIT-green.svg)
 
 ## 📋 Table of Contents
 
